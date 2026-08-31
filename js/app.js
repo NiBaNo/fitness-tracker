@@ -461,51 +461,300 @@ async function getRoutineExercises(routineId){
 }
 
 async function openTraining(routineId,scheduledId){
-  const routine=state.routines.find(r=>r.id===routineId), items=await getRoutineExercises(routineId);
+  const routine=state.routines.find(r=>r.id===routineId);
+  const items=await getRoutineExercises(routineId);
   if(!items.length){toast("Añade ejercicios a esta rutina antes de entrenar.","error");return}
-  const prevSessions=state.sessions.filter(s=>s.routine_id===routineId).sort((a,b)=>b.workout_date.localeCompare(a.workout_date));
+
+  const previousSessions=state.sessions
+    .filter(s=>s.routine_id===routineId)
+    .sort((a,b)=>b.workout_date.localeCompare(a.workout_date));
+
   let previousSets=[];
-  if(prevSessions[0]){
-    const {data}=await db.from("workout_sets").select("*").eq("session_id",prevSessions[0].id).eq("user_id",state.user.id).order("set_number");
-    previousSets=data||[];
+  if(previousSessions[0]){
+    const {data,error}=await db.from("workout_sets")
+      .select("*")
+      .eq("session_id",previousSessions[0].id)
+      .eq("user_id",state.user.id)
+      .order("exercise_id")
+      .order("set_number");
+    if(!error) previousSets=data||[];
   }
+
+  const startedAt=Date.now();
+  let timerInterval=null;
+  let restInterval=null;
+
   const body=`
-    <div class="stack">
-      <div class="notice">La última sesión${prevSessions[0]?` fue el ${new Date(prevSessions[0].workout_date+"T12:00").toLocaleDateString(currentLang==="ca"?"ca-ES":"es-ES")}`:" todavía no existe"}. Puedes usarla como referencia.</div>
-      <div id="session-form" class="stack">${items.map((it,idx)=>sessionExerciseHTML(it,idx,previousSets)).join("")}</div>
+    <div class="training-shell">
+      <div class="training-top">
+        <div>
+          <p class="eyebrow">ENTRENAMIENTO EN CURSO</p>
+          <h3 class="training-title">${esc(routine.name)}</h3>
+          <span class="training-date">${new Date().toLocaleDateString(currentLang==="ca"?"ca-ES":"es-ES",{weekday:"long",day:"numeric",month:"long"})}</span>
+        </div>
+        <div class="training-timer-wrap">
+          <span class="training-timer-label">TEMPS</span>
+          <strong id="workout-timer">00:00</strong>
+        </div>
+      </div>
+
+      <div id="rest-timer" class="rest-timer hidden">
+        <div><span>DESCANS</span><strong id="rest-countdown">00:00</strong></div>
+        <button type="button" class="small-btn" id="stop-rest">Aturar</button>
+      </div>
+
+      <div class="training-summary">
+        <span><strong>${items.length}</strong> exercicis</span>
+        <span>·</span>
+        <span id="completed-sets-count"><strong>0</strong> sèries completades</span>
+        ${previousSessions[0]?`<span class="training-last">Última sessió: ${new Date(previousSessions[0].workout_date+"T12:00").toLocaleDateString(currentLang==="ca"?"ca-ES":"es-ES")}</span>`:""}
+      </div>
+
+      <div id="session-form" class="training-exercises">
+        ${items.map((it,idx)=>sessionExerciseHTML(it,idx,previousSets)).join("")}
+      </div>
     </div>`;
-  modal(`${esc(routine.name)} · ${new Date().toLocaleDateString(currentLang==="ca"?"ca-ES":"es-ES",{day:"numeric",month:"short"})}`,body,`<button class="secondary-btn" id="cancel-session">Cancelar</button><button class="primary-btn" id="save-session">Guardar entrenamiento</button>`);
-  $("#cancel-session").onclick=closeModal;
-  $$(".add-set").forEach(btn=>btn.onclick=()=>addSetRow(btn));
-  $$(".remove-set").forEach(btn=>btn.onclick=()=>btn.closest(".set-grid").remove());
+
+  modal(
+    `${esc(routine.name)}`,
+    body,
+    `<button class="secondary-btn" id="cancel-session">Cancel·lar</button>
+     <button class="primary-btn" id="save-session">Finalitzar entrenament</button>`
+  );
+
+  timerInterval=setInterval(()=>{
+    const elapsed=Math.floor((Date.now()-startedAt)/1000);
+    const min=String(Math.floor(elapsed/60)).padStart(2,"0");
+    const sec=String(elapsed%60).padStart(2,"0");
+    $("#workout-timer").textContent=`${min}:${sec}`;
+  },1000);
+
+  const cleanup=()=>{
+    clearInterval(timerInterval);
+    clearInterval(restInterval);
+  };
+
+  $("#cancel-session").onclick=()=>{
+    cleanup();
+    closeModal();
+  };
+
+  function updateCompletedCount(){
+    const count=$$(".set-complete.is-complete").length;
+    const el=$("#completed-sets-count");
+    if(el) el.innerHTML=`<strong>${count}</strong> ${currentLang==="ca"?"sèries completades":"series completadas"}`;
+  }
+
+  function startRest(seconds){
+    clearInterval(restInterval);
+    const box=$("#rest-timer"), countdown=$("#rest-countdown");
+    if(!box||!countdown)return;
+    let remaining=Math.max(1,Number(seconds)||60);
+    box.classList.remove("hidden");
+    const paint=()=>{
+      const m=String(Math.floor(remaining/60)).padStart(2,"0");
+      const s=String(remaining%60).padStart(2,"0");
+      countdown.textContent=`${m}:${s}`;
+    };
+    paint();
+    restInterval=setInterval(()=>{
+      remaining--;
+      paint();
+      if(remaining<=0){
+        clearInterval(restInterval);
+        box.classList.add("finished");
+        countdown.textContent="00:00";
+        toast(currentLang==="ca"?"Descans acabat":"Descanso terminado");
+        setTimeout(()=>box.classList.add("hidden"),2200);
+      }
+    },1000);
+  }
+
+  $$(".set-complete").forEach(btn=>{
+    btn.onclick=()=>{
+      const row=btn.closest(".set-grid");
+      btn.classList.toggle("is-complete");
+      btn.textContent=btn.classList.contains("is-complete")?"✓":"○";
+      if(btn.classList.contains("is-complete")){
+        row.classList.add("completed-set");
+        const exercise=row.closest(".session-exercise");
+        const rest=parseInt(exercise.dataset.rest)||60;
+        startRest(rest);
+        const next=row.nextElementSibling?.querySelector(".set-weight");
+        if(next) setTimeout(()=>next.focus(),80);
+      }else{
+        row.classList.remove("completed-set");
+      }
+      updateCompletedCount();
+    };
+  });
+
+  $$(".add-set").forEach(btn=>btn.onclick=()=>{
+    const box=btn.closest(".session-exercise");
+    const sets=$(".sets",box);
+    const n=$$(".set-grid",sets).length;
+    sets.insertAdjacentHTML("beforeend",setRow(n));
+    const row=sets.lastElementChild;
+    bindSetRow(row);
+    $(".set-weight",row)?.focus();
+  });
+
+  $$(".set-grid").forEach(bindSetRow);
+
+  function bindSetRow(row){
+    $(".remove-set",row).onclick=()=>{
+      row.remove();
+      renumberSets(row.closest(".session-exercise"));
+      updateCompletedCount();
+    };
+    $$(".set-weight,.set-reps",row).forEach(input=>{
+      input.addEventListener("keydown",e=>{
+        if(e.key==="Enter"){
+          e.preventDefault();
+          const next=e.target.closest(".set-grid")?.nextElementSibling?.querySelector(".set-weight");
+          if(next) next.focus();
+        }
+      });
+    });
+  }
+
+  function renumberSets(exerciseBox){
+    $$(".set-grid",exerciseBox).forEach((row,i)=>{
+      const n=row.querySelector(".set-number");
+      if(n)n.textContent=i+1;
+    });
+  }
+
+  $("#stop-rest").onclick=()=>{
+    clearInterval(restInterval);
+    $("#rest-timer")?.classList.add("hidden");
+  };
+
   $("#save-session").onclick=async()=>{
-    const btn=$("#save-session");btn.disabled=true;
-    const {data:session,error}=await db.from("workout_sessions").insert({user_id:state.user.id,routine_id:routineId,scheduled_workout_id:scheduledId||null,workout_date:todayISO(),started_at:new Date().toISOString(),completed_at:new Date().toISOString()}).select().single();
-    if(error){toast(error.message,"error");btn.disabled=false;return}
+    const btn=$("#save-session");
+    btn.disabled=true;
+
+    const {data:session,error}=await db.from("workout_sessions").insert({
+      user_id:state.user.id,
+      routine_id:routineId,
+      scheduled_workout_id:scheduledId||null,
+      workout_date:todayISO(),
+      started_at:new Date(startedAt).toISOString(),
+      completed_at:new Date().toISOString()
+    }).select().single();
+
+    if(error){
+      toast(error.message,"error");
+      btn.disabled=false;
+      return;
+    }
+
     const rows=[];
     $$(".session-exercise").forEach(box=>{
       const exerciseId=box.dataset.exerciseId;
       $$(".set-grid",box).forEach((row,i)=>{
-        const weight=parseFloat($(".set-weight",row)?.value), reps=parseInt($(".set-reps",row)?.value);
-        if(Number.isFinite(weight)||Number.isFinite(reps)) rows.push({user_id:state.user.id,session_id:session.id,exercise_id:exerciseId,set_number:i+1,weight:Number.isFinite(weight)?weight:null,reps:Number.isFinite(reps)?reps:null});
+        const weight=parseFloat($(".set-weight",row)?.value);
+        const reps=parseInt($(".set-reps",row)?.value);
+        if(Number.isFinite(weight)||Number.isFinite(reps)){
+          rows.push({
+            user_id:state.user.id,
+            session_id:session.id,
+            exercise_id:exerciseId,
+            set_number:i+1,
+            weight:Number.isFinite(weight)?weight:null,
+            reps:Number.isFinite(reps)?reps:null
+          });
+        }
       });
     });
-    if(rows.length){const {error:e}=await db.from("workout_sets").insert(rows);if(e){toast(e.message,"error");return}}
-    if(scheduledId) await db.from("scheduled_workouts").update({status:"completed"}).eq("id",scheduledId).eq("user_id",state.user.id);
-    closeModal();await loadBaseData();renderAll();toast("Entrenamiento guardado");
+
+    if(rows.length){
+      const {error:e}=await db.from("workout_sets").insert(rows);
+      if(e){
+        // Avoid leaving an empty session behind if its sets failed.
+        await db.from("workout_sessions").delete().eq("id",session.id).eq("user_id",state.user.id);
+        toast(e.message,"error");
+        btn.disabled=false;
+        return;
+      }
+    }
+
+    if(scheduledId){
+      await db.from("scheduled_workouts")
+        .update({status:"completed"})
+        .eq("id",scheduledId)
+        .eq("user_id",state.user.id);
+    }
+
+    cleanup();
+    closeModal();
+    await loadBaseData();
+    renderAll();
+    toast(currentLang==="ca"?"Entrenament desat":"Entrenamiento guardado");
   };
 }
+
 function sessionExerciseHTML(it,idx,previous){
   const prev=previous.filter(s=>s.exercise_id===it.exercise_id);
-  const rows=Array.from({length:it.target_sets||3},(_,i)=>{const p=prev[i];return setRow(i,p?.weight,p?.reps)}).join("");
-  return `<div class="session-exercise" data-exercise-id="${it.exercise_id}"><h4>${idx+1}. ${esc(it.exercises.name)}</h4><p>Objetivo: ${it.target_reps_min||"—"}–${it.target_reps_max||"—"} reps${it.rest_seconds?` · descanso ${it.rest_seconds}s`:""}</p><div class="sets">${rows}</div><button class="add-set">+ Añadir serie</button></div>`;
-}
-function setRow(i,w="",r=""){return `<div class="set-grid"><span>${i+1}</span><input class="set-weight" type="number" step="0.5" min="0" placeholder="kg" value="${w??""}"><input class="set-reps" type="number" min="0" placeholder="reps" value="${r??""}"><button class="remove-set">×</button></div>`}
-function addSetRow(btn){
-  const box=btn.closest(".session-exercise"), sets=$(".sets",box), n=$$(".set-grid",sets).length;
-  sets.insertAdjacentHTML("beforeend",setRow(n));const row=sets.lastElementChild;$(".remove-set",row).onclick=()=>row.remove();
+  const bestPrev=prev.reduce((best,s)=>{
+    const weight=Number(s.weight);
+    const reps=Number(s.reps);
+    if(!Number.isFinite(weight)&&!Number.isFinite(reps))return best;
+    const score=(Number.isFinite(weight)?weight:0)*10000+(Number.isFinite(reps)?reps:0);
+    return score>best.score?{score,weight,reps}:best;
+  },{score:-1,weight:null,reps:null});
+
+  const previousText=prev.length
+    ? prev.map(s=>`${s.weight!=null?s.weight+" kg":"BW"} × ${s.reps??"—"}`).join(" · ")
+    : (currentLang==="ca"?"Sense registres anteriors":"Sin registros anteriores");
+
+  const rows=Array.from({length:it.target_sets||3},(_,i)=>{
+    const p=prev[i];
+    return setRow(i,p?.weight,p?.reps);
+  }).join("");
+
+  return `
+    <article class="session-exercise" data-exercise-id="${it.exercise_id}" data-rest="${it.rest_seconds||60}">
+      <div class="exercise-header">
+        <div class="exercise-heading">
+          <span class="exercise-index">${String(idx+1).padStart(2,"0")}</span>
+          <div>
+            <h4>${esc(it.exercises.name)}</h4>
+            <p>${currentLang==="ca"?"Objectiu":"Objetivo"}: ${it.target_reps_min||"—"}–${it.target_reps_max||"—"} reps${it.rest_seconds?` · ${currentLang==="ca"?"descans":"descanso"} ${it.rest_seconds}s`:""}</p>
+          </div>
+        </div>
+        <div class="exercise-pr">
+          <span>${currentLang==="ca"?"ÚLTIMA SESSIÓ":"ÚLTIMA SESIÓN"}</span>
+          <strong>${esc(previousText)}</strong>
+          ${bestPrev.weight!=null?`<small>${currentLang==="ca"?"Millor":"Mejor"}: ${bestPrev.weight} kg${bestPrev.reps!=null?` × ${bestPrev.reps}`:""}</small>`:""}
+        </div>
+      </div>
+
+      <div class="set-header">
+        <span>#</span><span>KG</span><span>REPS</span><span></span>
+      </div>
+      <div class="sets">${rows}</div>
+      <button type="button" class="add-set">+ ${currentLang==="ca"?"Afegir sèrie":"Añadir serie"}</button>
+    </article>`;
 }
 
+function setRow(i,w="",r=""){
+  return `
+    <div class="set-grid">
+      <span class="set-number">${i+1}</span>
+      <input class="set-weight" type="number" step="0.5" min="0" inputmode="decimal" placeholder="kg" value="${w??""}">
+      <input class="set-reps" type="number" min="0" inputmode="numeric" placeholder="reps" value="${r??""}">
+      <button type="button" class="set-complete" aria-label="${currentLang==="ca"?"Marcar sèrie com a completada":"Marcar serie como completada"}">○</button>
+      <button type="button" class="remove-set" aria-label="${currentLang==="ca"?"Eliminar sèrie":"Eliminar serie"}">×</button>
+    </div>`;
+}
+
+function addSetRow(btn){
+  const box=btn.closest(".session-exercise"), sets=$(".sets",box), n=$$(".set-grid",sets).length;
+  sets.insertAdjacentHTML("beforeend",setRow(n));
+  const row=sets.lastElementChild;
+  $(".remove-set",row).onclick=()=>{row.remove();$$(".set-grid",sets).forEach((r,i)=>$(".set-number",r).textContent=i+1)};
+}
 function renderRoutines(){
   $("#view-routines").innerHTML=`
     <div class="section-head" style="margin-top:0"><div><h3>Tus rutinas</h3><span>Crea sesiones adaptadas a tu material y objetivos.</span></div><button class="primary-btn" id="new-routine">+ Nueva rutina</button></div>
