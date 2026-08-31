@@ -159,7 +159,8 @@ const state = {
   sessions: [],
   workoutSets: [],
   recurrences: [],
-  activeRoutine: null
+  activeRoutine: null,
+  progressExerciseId: null
 };
 
 const $ = (sel, root=document) => root.querySelector(sel);
@@ -1112,20 +1113,162 @@ function openQuickWorkout(){
   else{toast("Crea primero una rutina.","error");switchView("routines")}
 }
 
+function getExerciseProgressData(exerciseId){
+  const setsBySession=new Map();
+  state.workoutSets
+    .filter(s=>s.exercise_id===exerciseId && s.session_id)
+    .forEach(s=>{
+      if(!setsBySession.has(s.session_id)) setsBySession.set(s.session_id,[]);
+      setsBySession.get(s.session_id).push(s);
+    });
+
+  const sessions=state.sessions
+    .filter(s=>setsBySession.has(s.id))
+    .sort((a,b)=>a.workout_date.localeCompare(b.workout_date))
+    .map(session=>{
+      const sets=setsBySession.get(session.id)
+        .filter(s=>Number.isFinite(Number(s.reps)))
+        .sort((a,b)=>(a.created_at||"").localeCompare(b.created_at||""));
+      const best=sets.reduce((best,s)=>{
+        const weight=Number(s.weight)||0, reps=Number(s.reps)||0;
+        if(!best || weight>best.weight || (weight===best.weight && reps>best.reps)) return {weight,reps};
+        return best;
+      },null);
+      const volume=sets.reduce((sum,s)=>{
+        const weight=Number(s.weight), reps=Number(s.reps);
+        return sum+(Number.isFinite(weight)&&Number.isFinite(reps)?weight*reps:0);
+      },0);
+      return {session,sets,best,volume};
+    });
+
+  return sessions;
+}
+
+function exercisePerformanceCard(exerciseId){
+  const ex=state.exercises.find(e=>e.id===exerciseId);
+  const history=getExerciseProgressData(exerciseId);
+  if(!ex || !history.length){
+    return `<div class="empty"><strong>${currentLang==="ca"?"Encara no hi ha dades d'aquest exercici":"Todavía no hay datos de este ejercicio"}</strong>${currentLang==="ca"?"Completa una sessió per començar a veure la progressió.":"Completa una sesión para empezar a ver la progresión."}</div>`;
+  }
+
+  const latest=history.at(-1);
+  const bestEver=history.reduce((best,item)=>{
+    if(!item.best)return best;
+    if(!best || item.best.weight>best.weight || (item.best.weight===best.weight && item.best.reps>best.reps)) return item.best;
+    return best;
+  },null);
+
+  const previous=history.length>1?history.at(-2):null;
+  const improvement=latest.best&&previous?.best
+    ? (latest.best.weight>previous.best.weight || (latest.best.weight===previous.best.weight && latest.best.reps>previous.best.reps))
+    : false;
+
+  const chart=history.slice(-8);
+  const maxWeight=Math.max(...chart.map(x=>x.best?.weight||0),0);
+  const maxReps=Math.max(...chart.map(x=>x.best?.reps||0),1);
+  const weightUnit=latest.best?.weight>0 ? "kg" : "reps";
+
+  return `
+    <div class="exercise-progress-head">
+      <div>
+        <span class="eyebrow">${esc(ex.category||"")}</span>
+        <h3>${esc(ex.name)}</h3>
+        <p>${esc(ex.muscle_group||ex.equipment||"")}</p>
+      </div>
+      ${improvement?`<span class="pr-badge">↑ ${currentLang==="ca"?"PROGRÉS":"PROGRESO"}</span>`:""}
+    </div>
+
+    <div class="progress-highlight-grid">
+      <div class="progress-highlight">
+        <span>${currentLang==="ca"?"MILLOR SÈRIE":"MEJOR SERIE"}</span>
+        <strong>${bestEver?.weight ? `${bestEver.weight} kg × ${bestEver.reps}` : `${bestEver?.reps||0} reps`}</strong>
+        <small>${currentLang==="ca"?"Millor registre":"Mejor registro"}</small>
+      </div>
+      <div class="progress-highlight">
+        <span>${currentLang==="ca"?"ÚLTIMA SESSIÓ":"ÚLTIMA SESIÓN"}</span>
+        <strong>${latest.best?.weight ? `${latest.best.weight} kg × ${latest.best.reps}` : `${latest.best?.reps||0} reps`}</strong>
+        <small>${new Date(latest.session.workout_date+"T12:00").toLocaleDateString(locale(),{day:"numeric",month:"short",year:"numeric"})}</small>
+      </div>
+      <div class="progress-highlight">
+        <span>${currentLang==="ca"?"VOLUM DE L'ÚLTIMA SESSIÓ":"VOLUMEN ÚLTIMA SESIÓN"}</span>
+        <strong>${formatVolume(latest.volume)}</strong>
+        <small>kg × reps</small>
+      </div>
+    </div>
+
+    <div class="exercise-chart-wrap">
+      <div class="section-head"><h4>${currentLang==="ca"?"Evolució de la millor sèrie":"Evolución de la mejor serie"}</h4><span>${history.length} ${currentLang==="ca"?"sessions":"sesiones"}</span></div>
+      <div class="exercise-chart">
+        ${chart.map(item=>{
+          const value=item.best?.weight>0 ? item.best.weight : (item.best?.reps||0);
+          const pct=weightUnit==="kg" ? (maxWeight?Math.max(10,(value/maxWeight)*100):10) : Math.max(10,(value/maxReps)*100);
+          const label=item.best?.weight ? `${item.best.weight} kg` : `${item.best?.reps||0} reps`;
+          return `<div class="exercise-chart-col">
+            <div class="exercise-chart-value">${esc(label)}</div>
+            <div class="exercise-chart-bar" style="height:${pct}%"></div>
+            <div class="exercise-chart-date">${new Date(item.session.workout_date+"T12:00").toLocaleDateString(locale(),{day:"numeric",month:"short"})}</div>
+          </div>`;
+        }).join("")}
+      </div>
+    </div>
+
+    <div class="exercise-history">
+      <div class="section-head"><h4>${currentLang==="ca"?"Últimes sessions":"Últimas sesiones"}</h4><span>${currentLang==="ca"?"millor sèrie":"mejor serie"}</span></div>
+      ${[...history].reverse().slice(0,6).map(item=>`
+        <div class="exercise-history-row">
+          <span>${new Date(item.session.workout_date+"T12:00").toLocaleDateString(locale(),{day:"numeric",month:"short",year:"numeric"})}</span>
+          <div class="exercise-history-sets">${item.sets.map(s=>`${Number(s.weight)>0?`${s.weight} kg × `:""}${s.reps}`).join(" · ")}</div>
+          <strong>${item.best?.weight ? `${item.best.weight} kg × ${item.best.reps}` : `${item.best?.reps||0} reps`}</strong>
+        </div>`).join("")}
+    </div>`;
+}
+
+function renderExerciseProgress(){
+  const trackedIds=[...new Set(state.workoutSets.map(s=>s.exercise_id))];
+  const tracked=trackedIds.map(id=>state.exercises.find(e=>e.id===id)).filter(Boolean).sort((a,b)=>a.name.localeCompare(b.name));
+
+  if(!tracked.length){
+    return `<div class="card progress-exercise-empty"><div class="empty"><strong>${currentLang==="ca"?"Encara no hi ha progressió d'exercicis":"Todavía no hay progresión de ejercicios"}</strong>${currentLang==="ca"?"Quan completis el teu primer entrenament amb sèries, aquí podràs veure com avances en cada exercici.":"Cuando completes tu primer entrenamiento con series, aquí podrás ver cómo avanzas en cada ejercicio."}</div></div>`;
+  }
+
+  if(!state.progressExerciseId || !tracked.some(e=>e.id===state.progressExerciseId)){
+    state.progressExerciseId=tracked[0].id;
+  }
+
+  return `
+    <div class="card exercise-progress-card">
+      <div class="card-title">
+        <div>
+          <span class="eyebrow">${currentLang==="ca"?"FORÇA I PROGRESSIÓ":"FUERZA Y PROGRESIÓN"}</span>
+          <h3>${currentLang==="ca"?"Progrés dels exercicis":"Progreso de los ejercicios"}</h3>
+        </div>
+        <select id="progress-exercise-select" class="progress-exercise-select">
+          ${tracked.map(e=>`<option value="${e.id}" ${e.id===state.progressExerciseId?"selected":""}>${esc(e.name)}</option>`).join("")}
+        </select>
+      </div>
+      ${exercisePerformanceCard(state.progressExerciseId)}
+    </div>`;
+}
+
 function renderProgress(){
   const latest=state.measurements[state.measurements.length-1], first=state.measurements[0];
   const diff=latest&&first?Number(latest.weight_kg)-Number(first.weight_kg):0;
   $("#view-progress").innerHTML=`
     <div class="metric-grid">
-      <div class="metric"><span>PESO ACTUAL</span><strong>${latest?.weight_kg??"—"} ${latest?"kg":""}</strong></div>
-      <div class="metric"><span>CAMBIO TOTAL</span><strong>${first&&latest?`${diff>0?"+":""}${diff.toFixed(1)} kg`:"—"}</strong></div>
-      <div class="metric"><span>SESIONES</span><strong>${state.sessions.length}</strong></div>
+      <div class="metric"><span>${currentLang==="ca"?"PES ACTUAL":"PESO ACTUAL"}</span><strong>${latest?.weight_kg??"—"} ${latest?"kg":""}</strong></div>
+      <div class="metric"><span>${currentLang==="ca"?"CANVI TOTAL":"CAMBIO TOTAL"}</span><strong>${first&&latest?`${diff>0?"+":""}${diff.toFixed(1)} kg`:"—"}</strong></div>
+      <div class="metric"><span>${currentLang==="ca"?"SESSIONS":"SESIONES"}</span><strong>${state.sessions.length}</strong></div>
     </div>
     <div class="two-col" style="margin-top:18px">
-      <div class="card"><div class="card-title"><h3>Peso corporal</h3><button class="secondary-btn" id="progress-add-weight">+ Añadir</button></div>${weightHistoryChart()}</div>
-      <div class="card"><div class="card-title"><h3>Historial</h3><span class="muted">${state.measurements.length} registros</span></div><div class="measure-list">${[...state.measurements].reverse().slice(0,12).map(m=>`<div class="measure-row"><span>${new Date(m.measurement_date+"T12:00").toLocaleDateString(currentLang==="ca"?"ca-ES":"es-ES")}</span><strong>${m.weight_kg} kg</strong></div>`).join("")||`<div class="empty">Aún no hay mediciones.</div>`}</div></div>
-    </div>`;
+      <div class="card"><div class="card-title"><h3>${currentLang==="ca"?"Pes corporal":"Peso corporal"}</h3><button class="secondary-btn" id="progress-add-weight">+ ${currentLang==="ca"?"Afegir":"Añadir"}</button></div>${weightHistoryChart()}</div>
+      <div class="card"><div class="card-title"><h3>${currentLang==="ca"?"Historial":"Historial"}</h3><span class="muted">${state.measurements.length} ${currentLang==="ca"?"registres":"registros"}</span></div><div class="measure-list">${[...state.measurements].reverse().slice(0,12).map(m=>`<div class="measure-row"><span>${new Date(m.measurement_date+"T12:00").toLocaleDateString(locale())}</span><strong>${m.weight_kg} kg</strong></div>`).join("")||`<div class="empty">${currentLang==="ca"?"Encara no hi ha mesures.":"Aún no hay mediciones."}</div>`}</div></div>
+    </div>
+    <div style="margin-top:18px">${renderExerciseProgress()}</div>`;
   $("#progress-add-weight").onclick=openMeasurementModal;
+  $("#progress-exercise-select")?.addEventListener("change",e=>{
+    state.progressExerciseId=e.target.value;
+    renderProgress();
+  });
 }
 function weightHistoryChart(){
   const data=state.measurements.slice(-14);if(!data.length)return `<div class="empty"><strong>Tu gráfico aparecerá aquí</strong>Registra peso desde el botón de arriba.</div>`;
