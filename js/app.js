@@ -3,6 +3,100 @@ const { createClient } = window.supabase;
 const cfg = window.FITNESS_CONFIG;
 const db = createClient(cfg.supabaseUrl, cfg.supabaseKey);
 
+
+const LANG = {
+  ca: {
+    "PERSONAL PERFORMANCE":"RENDIMENT PERSONAL",
+    "Train with intent.":"Entrena amb intenció.",
+    "Tu entrenamiento, tus marcas y tu progreso. Todo en un solo sitio.":"El teu entrenament, les teves marques i el teu progrés. Tot en un sol lloc.",
+    "Email":"Correu electrònic","Contraseña":"Contrasenya","Iniciar sesión":"Iniciar sessió",
+    "FITNESS TRACKER PRIVADO · v1.0":"FITNESS TRACKER PRIVAT · v1.0",
+    "Inicio":"Inici","Calendario":"Calendari","Rutinas":"Rutines","Progreso":"Progrés","Mi perfil":"El meu perfil",
+    "Cerrar sesión":"Tancar sessió","OVERVIEW":"RESUM","PLANNING":"PLANIFICACIÓ","PROGRAMMING":"PROGRAMACIÓ",
+    "ACCOUNT":"COMPTE","HOY":"AVUI","ENTRENAMIENTO":"ENTRENAMENT","Día de descanso":"Dia de descans",
+    "No hay ningún entrenamiento programado para hoy. Puedes añadir uno desde el calendario.":"No hi ha cap entrenament programat per avui. Pots afegir-ne un des del calendari.",
+    "Tu sesión está lista. Registra cada serie y sigue tu progresión.":"La teva sessió està preparada. Registra cada sèrie i segueix la teva progressió.",
+    "Empezar entrenamiento":"Començar entrenament","Ver calendario":"Veure calendari","Ver sesión":"Veure sessió",
+    "Completado":"Completat","Programado":"Programat","PESO ACTUAL":"PES ACTUAL",
+    "Registrar peso":"Registrar pes","Añade tu primera medición":"Afegeix la teva primera mesura",
+    "Registrado el":"Registrat el","Esta semana":"Aquesta setmana","entrenamientos completados":"entrenaments completats",
+    "Actividad reciente":"Activitat recent","sesiones":"sessions","Progreso de peso":"Progrés del pes",
+    "Últimos registros":"Últims registres","Aún no hay entrenamientos":"Encara no hi ha entrenaments",
+    "Completa tu primera sesión y aparecerá aquí.":"Completa la teva primera sessió i apareixerà aquí.",
+    "Sin datos todavía":"Encara no hi ha dades","Registra tu peso para empezar a ver la tendencia.":"Registra el teu pes per començar a veure la tendència.",
+    "PLANIFICACIÓN":"PLANIFICACIÓ","Planifica tu semana":"Planifica la teva setmana",
+    "Asigna una rutina a un día del calendario. Desde aquí también puedes iniciar una sesión.":"Assigna una rutina a un dia del calendari. Des d'aquí també pots iniciar una sessió.",
+    "Programar entrenamiento":"Programar entrenament","ACCIONES":"ACCIONS","Hoy":"Avui",
+    "Día libre":"Dia lliure","No hay ningún entrenamiento programado para este día.":"No hi ha cap entrenament programat per a aquest dia.",
+    "Eliminar programación":"Eliminar programació","PROGRAMACIÓN":"PROGRAMACIÓ",
+    "Crea sesiones adaptadas a tu material y objetivos.":"Crea sessions adaptades al teu material i als teus objectius.",
+    "Nueva rutina":"Nova rutina","Empieza creando tu primera rutina":"Comença creant la teva primera rutina",
+    "Después podrás asignarla al calendario y registrar tus sesiones.":"Després podràs assignar-la al calendari i registrar les teves sessions.",
+    "Editar":"Editar","Programar":"Programar","Nombre":"Nom","Descripción":"Descripció",
+    "Ejercicios":"Exercicis","Añadir":"Afegir","Añadir ejercicio":"Afegir exercici","Buscar ejercicio...":"Cerca exercici...",
+    "Crear ejercicio personalizado":"Crear exercici personalitzat","Guardar":"Desar","Cancelar":"Cancel·lar",
+    "SERIES":"SÈRIES","REPS":"REPS","PESO":"PES",
+    "Puedes dejar el peso vacío y registrarlo durante cada sesión. El objetivo de repeticiones acepta rangos, por ejemplo 8–12.":"Pots deixar el pes buit i registrar-lo durant cada sessió. L'objectiu de repeticions accepta rangs, per exemple 8–12.",
+    "CAMBIO TOTAL":"CANVI TOTAL","Peso corporal":"Pes corporal","Historial":"Historial","registros":"registres",
+    "Aún no hay mediciones.":"Encara no hi ha mesures.","Tu gráfico aparecerá aquí":"El teu gràfic apareixerà aquí",
+    "Datos personales":"Dades personals","Altura (cm)":"Alçada (cm)","Cuenta":"Compte",
+    "Ejercicios disponibles":"Exercicis disponibles","Guardar cambios":"Desar canvis","Tu cuenta":"El teu compte",
+    "Sin descripción":"Sense descripció","Categoría":"Categoria","Músculo principal":"Múscul principal",
+    "Material":"Material","Opcional":"Opcional","Fecha":"Data","Notas":"Notes","Objetivo":"Objectiu",
+    "descanso":"descans","Añadir serie":"Afegir sèrie","Guardar entrenamiento":"Desar entrenament",
+    "Entrenamiento guardado":"Entrenament desat","Rutina guardada":"Rutina desada","Ejercicio creado":"Exercici creat",
+    "Entrenamiento programado":"Entrenament programat","Programación eliminada":"Programació eliminada",
+    "Perfil actualizado":"Perfil actualitzat","Crea primero una rutina.":"Crea primer una rutina.",
+    "Añade ejercicios a esta rutina antes de entrenar.":"Afegeix exercicis a aquesta rutina abans d'entrenar.",
+    "Introduce un peso válido.":"Introdueix un pes vàlid.","Pon un nombre a la rutina.":"Posa un nom a la rutina.",
+    "Eliminar esta rutina? Se eliminará también su planificación, pero no tus sesiones históricas.":"Eliminar aquesta rutina? També se n'eliminarà la planificació, però no les teves sessions històriques.",
+    "Idioma":"Idioma","Català":"Català","Castellano":"Castellà",
+    "ÚLTIMOS REGISTROS":"ÚLTIMS REGISTRES"
+  },
+  es: {}
+};
+
+let currentLang = localStorage.getItem("fitness-language") || "ca";
+function tr(value){
+  return currentLang === "ca" ? (LANG.ca[value] || value) : value;
+}
+function translateTree(root=document){
+  const walker=document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes=[];
+  while(walker.nextNode()) nodes.push(walker.currentNode);
+  nodes.forEach(node=>{
+    if(!node.nodeValue.trim()) return;
+    let text=node.nodeValue;
+    Object.keys(LANG.ca).forEach(k=>{ if(text.includes(k)) text=text.split(k).join(LANG.ca[k]); });
+    node.nodeValue=text;
+  });
+  root.querySelectorAll?.("input[placeholder]").forEach(el=>{
+    if(currentLang==="ca") el.placeholder=tr(el.placeholder);
+  });
+}
+function setLanguage(lang){
+  currentLang=lang==="es"?"es":"ca";
+  localStorage.setItem("fitness-language",currentLang);
+  document.documentElement.lang=currentLang==="ca"?"ca":"es";
+  renderAll();
+  if(state.currentView==="calendar") renderCalendar();
+  if(state.currentView==="routines") renderRoutines();
+  if(state.currentView==="progress") renderProgress();
+  if(state.currentView==="profile") renderProfile();
+  setTimeout(()=>translateTree(document),0);
+}
+const languageObserver = new MutationObserver(()=>{
+  if(languageObserver._busy) return;
+  languageObserver._busy=true;
+  translateTree(document);
+  languageObserver._busy=false;
+});
+document.addEventListener("DOMContentLoaded",()=>{
+  document.documentElement.lang=currentLang==="ca"?"ca":"es";
+  languageObserver.observe(document.body,{childList:true,subtree:true});
+  setTimeout(()=>translateTree(document),50);
+});
+
 const state = {
   user: null,
   profile: null,
@@ -19,10 +113,10 @@ const state = {
 const $ = (sel, root=document) => root.querySelector(sel);
 const $$ = (sel, root=document) => [...root.querySelectorAll(sel)];
 const esc = (v="") => String(v).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));
-const fmtDate = d => new Intl.DateTimeFormat("es-ES",{day:"numeric",month:"long",year:"numeric"}).format(d);
+const fmtDate = d => new Intl.DateTimeFormat(currentLang==="ca"?"ca-ES":"es-ES",{day:"numeric",month:"long",year:"numeric"}).format(d);
 const iso = d => new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
 const todayISO = () => iso(new Date());
-const monthName = d => new Intl.DateTimeFormat("es-ES",{month:"long",year:"numeric"}).format(d).replace(/^./,c=>c.toUpperCase());
+const monthName = d => new Intl.DateTimeFormat(currentLang==="ca"?"ca-ES":"es-ES",{month:"long",year:"numeric"}).format(d).replace(/^./,c=>c.toUpperCase());
 const show = el => el.classList.remove("hidden");
 const hide = el => el.classList.add("hidden");
 
@@ -143,7 +237,7 @@ function renderDashboard(){
   $("#view-dashboard").innerHTML=`
     <div class="hero-grid">
       <article class="hero-card">
-        <p class="eyebrow">HOY · ${new Intl.DateTimeFormat("es-ES",{weekday:"long"}).format(new Date()).toUpperCase()}</p>
+        <p class="eyebrow">HOY · ${new Intl.DateTimeFormat(currentLang==="ca"?"ca-ES":"es-ES",{weekday:"long"}).format(new Date()).toUpperCase()}</p>
         <h3>${routine ? esc(routine.name) : "Día de descanso"}</h3>
         <p>${routine ? esc(routine.description||"Tu sesión está lista. Registra cada serie y sigue tu progresión.") : "No hay ningún entrenamiento programado para hoy. Puedes añadir uno desde el calendario."}</p>
         ${routine?`<div class="hero-meta"><span class="tag">${completed?"✓ Completado":"Programado"}</span><span class="tag">${routine.color?"Rutina personalizada":"Entrenamiento"}</span></div>`:""}
@@ -155,7 +249,7 @@ function renderDashboard(){
       <article class="card stat-card">
         <span class="label">PESO ACTUAL</span>
         <div class="stat-value">${latest?.weight_kg!=null?`${latest.weight_kg} kg`:"—"}</div>
-        <div class="stat-sub">${latest?`Registrado el ${new Date(latest.measurement_date+"T12:00").toLocaleDateString("es-ES")}`:"Añade tu primera medición"}</div>
+        <div class="stat-sub">${latest?`Registrado el ${new Date(latest.measurement_date+"T12:00").toLocaleDateString(currentLang==="ca"?"ca-ES":"es-ES")}`:"Añade tu primera medición"}</div>
         <div style="margin-top:22px"><button class="secondary-btn" id="add-weight">+ Registrar peso</button></div>
       </article>
     </div>
@@ -184,13 +278,13 @@ function weekBoxes(){
   return [...Array(7)].map((_,i)=>{
     const d=new Date(monday);d.setDate(monday.getDate()+i);const id=iso(d);
     const done=state.sessions.some(s=>s.workout_date===id), sch=state.scheduled.some(s=>s.workout_date===id);
-    return `<div class="day-box ${done?"done":""} ${sch&&!done?"scheduled":""}"><div class="day-name">${["L","M","X","J","V","S","D"][i]}</div><div class="day-num">${d.getDate()}</div><div class="day-dot"></div></div>`;
+    return `<div class="day-box ${done?"done":""} ${sch&&!done?"scheduled":""}"><div class="day-name">${currentLang==="ca"?["Dl","Dt","Dc","Dj","Dv","Ds","Dg"]:["L","M","X","J","V","S","D"][i]}</div><div class="day-num">${d.getDate()}</div><div class="day-dot"></div></div>`;
   }).join("");
 }
 function recentSessions(){
   const items=[...state.sessions].sort((a,b)=>b.workout_date.localeCompare(a.workout_date)).slice(0,5);
   if(!items.length)return `<div class="empty"><strong>Aún no hay entrenamientos</strong>Completa tu primera sesión y aparecerá aquí.</div>`;
-  return items.map(s=>`<div class="measure-row"><span>${new Date(s.workout_date+"T12:00").toLocaleDateString("es-ES",{weekday:"short",day:"numeric",month:"short"})}</span><strong>${esc(routineForSchedule({routine_id:s.routine_id})?.name||"Entrenamiento")}</strong></div>`).join("");
+  return items.map(s=>`<div class="measure-row"><span>${new Date(s.workout_date+"T12:00").toLocaleDateString(currentLang==="ca"?"ca-ES":"es-ES",{weekday:"short",day:"numeric",month:"short"})}</span><strong>${esc(routineForSchedule({routine_id:s.routine_id})?.name||"Entrenamiento")}</strong></div>`).join("");
 }
 function miniWeightChart(){
   const data=state.measurements.slice(-10);if(!data.length)return `<div class="empty"><strong>Sin datos todavía</strong>Registra tu peso para empezar a ver la tendencia.</div>`;
@@ -214,7 +308,7 @@ function renderCalendar(){
     <div class="calendar-wrap">
       <div class="card calendar-card">
         <div class="calendar-head"><div><p class="eyebrow">PLANIFICACIÓN</p><h3>${monthName(d)}</h3></div><div class="calendar-actions"><button class="icon-btn" id="cal-prev">‹</button><button class="icon-btn" id="cal-next">›</button><button class="ghost-btn" id="cal-today">Hoy</button></div></div>
-        <div class="calendar-grid">${["LUN","MAR","MIÉ","JUE","VIE","SÁB","DOM"].map(x=>`<div class="cal-label">${x}</div>`).join("")}${cells}</div>
+        <div class="calendar-grid">${currentLang==="ca"?["DL.","DT.","DC.","DJ.","DV.","DS.","DG."]:["LUN","MAR","MIÉ","JUE","VIE","SÁB","DOM"].map(x=>`<div class="cal-label">${x}</div>`).join("")}${cells}</div>
       </div>
       <aside class="card side-day"><p class="eyebrow">ACCIONES</p><h3>Planifica tu semana</h3><p>Asigna una rutina a un día del calendario. Desde aquí también puedes iniciar una sesión.</p><button class="primary-btn full" id="schedule-btn">+ Programar entrenamiento</button><div style="height:10px"></div><div class="notice">Los entrenamientos programados se pueden cambiar o eliminar desde el detalle del día.</div></aside>
     </div>`;
@@ -227,7 +321,7 @@ function renderCalendar(){
 
 function openDay(date){
   const sch=state.scheduled.find(s=>s.workout_date===date), routine=routineForSchedule(sch), done=state.sessions.some(s=>s.workout_date===date);
-  const label=new Date(date+"T12:00").toLocaleDateString("es-ES",{weekday:"long",day:"numeric",month:"long"});
+  const label=new Date(date+"T12:00").toLocaleDateString(currentLang==="ca"?"ca-ES":"es-ES",{weekday:"long",day:"numeric",month:"long"});
   modal(label,`
     ${routine?`<div class="stack"><div><p class="eyebrow">ENTRENAMIENTO</p><h3 style="margin:0;font-family:Manrope">${esc(routine.name)}</h3><p class="muted">${esc(routine.description||"")}</p></div>
     ${done?`<div class="notice">✓ Esta sesión figura como completada.</div>`:`<button class="primary-btn full" id="day-start">Empezar entrenamiento</button>`}
@@ -254,10 +348,10 @@ async function openTraining(routineId,scheduledId){
   }
   const body=`
     <div class="stack">
-      <div class="notice">La última sesión${prevSessions[0]?` fue el ${new Date(prevSessions[0].workout_date+"T12:00").toLocaleDateString("es-ES")}`:" todavía no existe"}. Puedes usarla como referencia.</div>
+      <div class="notice">La última sesión${prevSessions[0]?` fue el ${new Date(prevSessions[0].workout_date+"T12:00").toLocaleDateString(currentLang==="ca"?"ca-ES":"es-ES")}`:" todavía no existe"}. Puedes usarla como referencia.</div>
       <div id="session-form" class="stack">${items.map((it,idx)=>sessionExerciseHTML(it,idx,previousSets)).join("")}</div>
     </div>`;
-  modal(`${esc(routine.name)} · ${new Date().toLocaleDateString("es-ES",{day:"numeric",month:"short"})}`,body,`<button class="secondary-btn" id="cancel-session">Cancelar</button><button class="primary-btn" id="save-session">Guardar entrenamiento</button>`);
+  modal(`${esc(routine.name)} · ${new Date().toLocaleDateString(currentLang==="ca"?"ca-ES":"es-ES",{day:"numeric",month:"short"})}`,body,`<button class="secondary-btn" id="cancel-session">Cancelar</button><button class="primary-btn" id="save-session">Guardar entrenamiento</button>`);
   $("#cancel-session").onclick=closeModal;
   $$(".add-set").forEach(btn=>btn.onclick=()=>addSetRow(btn));
   $$(".remove-set").forEach(btn=>btn.onclick=()=>btn.closest(".set-grid").remove());
@@ -398,7 +492,7 @@ function renderProgress(){
     </div>
     <div class="two-col" style="margin-top:18px">
       <div class="card"><div class="card-title"><h3>Peso corporal</h3><button class="secondary-btn" id="progress-add-weight">+ Añadir</button></div>${weightHistoryChart()}</div>
-      <div class="card"><div class="card-title"><h3>Historial</h3><span class="muted">${state.measurements.length} registros</span></div><div class="measure-list">${[...state.measurements].reverse().slice(0,12).map(m=>`<div class="measure-row"><span>${new Date(m.measurement_date+"T12:00").toLocaleDateString("es-ES")}</span><strong>${m.weight_kg} kg</strong></div>`).join("")||`<div class="empty">Aún no hay mediciones.</div>`}</div></div>
+      <div class="card"><div class="card-title"><h3>Historial</h3><span class="muted">${state.measurements.length} registros</span></div><div class="measure-list">${[...state.measurements].reverse().slice(0,12).map(m=>`<div class="measure-row"><span>${new Date(m.measurement_date+"T12:00").toLocaleDateString(currentLang==="ca"?"ca-ES":"es-ES")}</span><strong>${m.weight_kg} kg</strong></div>`).join("")||`<div class="empty">Aún no hay mediciones.</div>`}</div></div>
     </div>`;
   $("#progress-add-weight").onclick=openMeasurementModal;
 }
@@ -422,9 +516,10 @@ function renderProfile(){
   const p=state.profile||{};
   $("#view-profile").innerHTML=`
     <div class="two-col">
-      <div class="card"><div class="card-title"><h3>Datos personales</h3></div><div class="stack"><div class="field"><label>Nombre<input id="profile-name" value="${esc(p.name||"Nil")}"></label></div><div class="field"><label>Altura (cm)<input id="profile-height" type="number" step="0.1" value="${p.height_cm||""}"></label></div><div class="notice">Cuenta: ${esc(state.user.email||"")}</div><button class="primary-btn" id="save-profile">Guardar cambios</button></div></div>
+      <div class="card"><div class="card-title"><h3>Datos personales</h3></div><div class="stack"><div class="field"><label>Nombre<input id="profile-name" value="${esc(p.name||"Nil")}"></label></div><div class="field"><label>Idioma<select id="profile-language"><option value="ca" ${currentLang==="ca"?"selected":""}>Català</option><option value="es" ${currentLang==="es"?"selected":""}>Castellà</option></select></label></div><div class="field"><label>Altura (cm)<input id="profile-height" type="number" step="0.1" value="${p.height_cm||""}"></label></div><div class="notice">Cuenta: ${esc(state.user.email||"")}</div><button class="primary-btn" id="save-profile">Guardar</button></div></div>
       <div class="card"><div class="card-title"><h3>Tu cuenta</h3></div><div class="measure-list"><div class="measure-row"><span>Email</span><strong>${esc(state.user.email||"")}</strong></div><div class="measure-row"><span>Entrenamientos</span><strong>${state.sessions.length}</strong></div><div class="measure-row"><span>Rutinas</span><strong>${state.routines.length}</strong></div><div class="measure-row"><span>Ejercicios disponibles</span><strong>${state.exercises.length}</strong></div></div></div>
     </div>`;
+  $("#profile-language")?.addEventListener("change",e=>setLanguage(e.target.value));
   $("#save-profile").onclick=async()=>{
     const {error}=await db.from("profiles").update({name:$("#profile-name").value.trim(),height_cm:parseFloat($("#profile-height").value)||null}).eq("id",state.user.id);
     if(error)return toast(error.message,"error");await loadBaseData();renderAll();toast("Perfil actualizado");
