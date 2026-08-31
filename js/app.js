@@ -1,0 +1,434 @@
+/* global supabase */
+const { createClient } = window.supabase;
+const cfg = window.FITNESS_CONFIG;
+const db = createClient(cfg.supabaseUrl, cfg.supabaseKey);
+
+const state = {
+  user: null,
+  profile: null,
+  currentView: "dashboard",
+  calendarDate: new Date(),
+  routines: [],
+  exercises: [],
+  scheduled: [],
+  measurements: [],
+  sessions: [],
+  activeRoutine: null
+};
+
+const $ = (sel, root=document) => root.querySelector(sel);
+const $$ = (sel, root=document) => [...root.querySelectorAll(sel)];
+const esc = (v="") => String(v).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));
+const fmtDate = d => new Intl.DateTimeFormat("es-ES",{day:"numeric",month:"long",year:"numeric"}).format(d);
+const iso = d => new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
+const todayISO = () => iso(new Date());
+const monthName = d => new Intl.DateTimeFormat("es-ES",{month:"long",year:"numeric"}).format(d).replace(/^./,c=>c.toUpperCase());
+const show = el => el.classList.remove("hidden");
+const hide = el => el.classList.add("hidden");
+
+function toast(message, type="success"){
+  const region = $("#toast-region");
+  const el = document.createElement("div");
+  el.className = `toast ${type}`;
+  el.textContent = message;
+  region.appendChild(el);
+  setTimeout(()=>el.remove(),3200);
+}
+
+function modal(title, body, footer=""){
+  $("#modal-root").innerHTML = `
+    <div class="modal-backdrop" id="modal-backdrop">
+      <div class="modal" role="dialog" aria-modal="true">
+        <div class="modal-header"><h3>${title}</h3><button class="modal-close" id="modal-close">×</button></div>
+        <div class="modal-body">${body}</div>
+        ${footer ? `<div class="modal-footer">${footer}</div>` : ""}
+      </div>
+    </div>`;
+  $("#modal-close").onclick = closeModal;
+  $("#modal-backdrop").addEventListener("click", e=>{if(e.target.id==="modal-backdrop") closeModal()});
+}
+function closeModal(){ $("#modal-root").innerHTML=""; }
+
+async function init(){
+  if(cfg.supabaseKey.includes("PASTE_")){
+    $("#login-error").textContent = "Configura primero tu Publishable Key en config.js.";
+    return;
+  }
+  const {data:{session}} = await db.auth.getSession();
+  if(session) await enterApp(session.user);
+  else showAuth();
+
+  db.auth.onAuthStateChange(async (_event, session)=>{
+    if(session) await enterApp(session.user);
+    else showAuth();
+  });
+
+  bindStaticEvents();
+}
+
+function showAuth(){
+  hide($("#app-view")); show($("#auth-view"));
+}
+async function enterApp(user){
+  state.user=user;
+  hide($("#auth-view")); show($("#app-view"));
+  await loadBaseData();
+  renderAll();
+}
+
+function bindStaticEvents(){
+  $("#login-form").addEventListener("submit", async e=>{
+    e.preventDefault();
+    const email=$("#login-email").value.trim(), password=$("#login-password").value;
+    $("#login-error").textContent="";
+    const {error}=await db.auth.signInWithPassword({email,password});
+    if(error) $("#login-error").textContent=error.message;
+  });
+  $("#logout-btn").onclick=async()=>{await db.auth.signOut()};
+  $("#mobile-menu").onclick=()=>$(".sidebar").classList.toggle("open");
+  $$(".nav-item,.profile-shortcut").forEach(btn=>btn.addEventListener("click",()=>{
+    switchView(btn.dataset.view);
+    $(".sidebar").classList.remove("open");
+  }));
+  $("#quick-workout-btn").onclick=()=>openQuickWorkout();
+}
+
+function switchView(view){
+  state.currentView=view;
+  $$(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.view===view));
+  $$(".page-view").forEach(v=>v.classList.remove("active-view"));
+  $(`#view-${view}`).classList.add("active-view");
+  const meta={
+    dashboard:["OVERVIEW","Inicio"],calendar:["PLANNING","Calendario"],
+    routines:["PROGRAMMING","Rutinas"],progress:["PROGRESS","Progreso"],profile:["ACCOUNT","Mi perfil"]
+  }[view];
+  $("#page-eyebrow").textContent=meta[0];$("#page-title").textContent=meta[1];
+  if(view==="calendar") renderCalendar();
+  if(view==="routines") renderRoutines();
+  if(view==="progress") renderProgress();
+  if(view==="profile") renderProfile();
+}
+
+async function loadBaseData(){
+  const uid=state.user.id;
+  const [p,r,e,s,m,w] = await Promise.all([
+    db.from("profiles").select("*").eq("id",uid).maybeSingle(),
+    db.from("routines").select("*").eq("user_id",uid).order("created_at"),
+    db.from("exercises").select("*").or(`is_system.eq.true,user_id.eq.${uid}`).order("name"),
+    db.from("scheduled_workouts").select("*, routines(name,color)").eq("user_id",uid).order("workout_date"),
+    db.from("body_measurements").select("*").eq("user_id",uid).order("measurement_date"),
+    db.from("workout_sessions").select("*").eq("user_id",uid).order("workout_date")
+  ]);
+  if(p.error) console.error(p.error); state.profile=p.data;
+  state.routines=r.data||[]; state.exercises=e.data||[]; state.scheduled=s.data||[];
+  state.measurements=m.data||[]; state.sessions=w.data||[];
+  $("#sidebar-name").textContent=state.profile?.name||"Nil";
+}
+
+function renderAll(){
+  $("#today-label").textContent=fmtDate(new Date());
+  renderDashboard();renderCalendar();renderRoutines();renderProgress();renderProfile();
+}
+
+function getTodaySchedule(){
+  return state.scheduled.find(x=>x.workout_date===todayISO());
+}
+function routineForSchedule(s){return state.routines.find(r=>r.id===s?.routine_id)}
+
+function renderDashboard(){
+  const today=getTodaySchedule(), routine=routineForSchedule(today);
+  const completed=state.sessions.some(s=>s.workout_date===todayISO());
+  const latest=state.measurements[state.measurements.length-1];
+  const name=(state.profile?.name||"Nil").split(" ")[0];
+  $("#view-dashboard").innerHTML=`
+    <div class="hero-grid">
+      <article class="hero-card">
+        <p class="eyebrow">HOY · ${new Intl.DateTimeFormat("es-ES",{weekday:"long"}).format(new Date()).toUpperCase()}</p>
+        <h3>${routine ? esc(routine.name) : "Día de descanso"}</h3>
+        <p>${routine ? esc(routine.description||"Tu sesión está lista. Registra cada serie y sigue tu progresión.") : "No hay ningún entrenamiento programado para hoy. Puedes añadir uno desde el calendario."}</p>
+        ${routine?`<div class="hero-meta"><span class="tag">${completed?"✓ Completado":"Programado"}</span><span class="tag">${routine.color?"Rutina personalizada":"Entrenamiento"}</span></div>`:""}
+        <div class="hero-actions">
+          ${routine&&!completed?`<button class="primary-btn" id="start-today">Empezar entrenamiento →</button>`:`<button class="secondary-btn" id="open-calendar">Ver calendario</button>`}
+          ${completed?`<button class="ghost-btn" id="view-session">Ver sesión</button>`:""}
+        </div>
+      </article>
+      <article class="card stat-card">
+        <span class="label">PESO ACTUAL</span>
+        <div class="stat-value">${latest?.weight_kg!=null?`${latest.weight_kg} kg`:"—"}</div>
+        <div class="stat-sub">${latest?`Registrado el ${new Date(latest.measurement_date+"T12:00").toLocaleDateString("es-ES")}`:"Añade tu primera medición"}</div>
+        <div style="margin-top:22px"><button class="secondary-btn" id="add-weight">+ Registrar peso</button></div>
+      </article>
+    </div>
+
+    <div class="section-head"><h3>Esta semana</h3><span>${state.sessions.filter(s=>{const d=new Date(s.workout_date+"T12:00");const n=new Date();const diff=(n-d)/86400000;return diff>=0&&diff<7}).length} entrenamientos completados</span></div>
+    <div class="card week-card">${weekBoxes()}</div>
+
+    <div class="two-col">
+      <div>
+        <div class="section-head"><h3>Actividad reciente</h3><span>${state.sessions.length} sesiones</span></div>
+        <div class="card">${recentSessions()}</div>
+      </div>
+      <div>
+        <div class="section-head"><h3>Progreso de peso</h3><span>Últimos registros</span></div>
+        <div class="card">${miniWeightChart()}</div>
+      </div>
+    </div>`;
+
+  $("#start-today")?.addEventListener("click",()=>openTraining(routine.id,today?.id));
+  $("#open-calendar")?.addEventListener("click",()=>switchView("calendar"));
+  $("#add-weight")?.addEventListener("click",openMeasurementModal);
+  $("#view-session")?.addEventListener("click",()=>{toast("El historial detallado se abrirá desde Progreso.");switchView("progress")});
+}
+function weekBoxes(){
+  const now=new Date(), monday=new Date(now); monday.setDate(now.getDate()-(now.getDay()+6)%7);
+  return [...Array(7)].map((_,i)=>{
+    const d=new Date(monday);d.setDate(monday.getDate()+i);const id=iso(d);
+    const done=state.sessions.some(s=>s.workout_date===id), sch=state.scheduled.some(s=>s.workout_date===id);
+    return `<div class="day-box ${done?"done":""} ${sch&&!done?"scheduled":""}"><div class="day-name">${["L","M","X","J","V","S","D"][i]}</div><div class="day-num">${d.getDate()}</div><div class="day-dot"></div></div>`;
+  }).join("");
+}
+function recentSessions(){
+  const items=[...state.sessions].sort((a,b)=>b.workout_date.localeCompare(a.workout_date)).slice(0,5);
+  if(!items.length)return `<div class="empty"><strong>Aún no hay entrenamientos</strong>Completa tu primera sesión y aparecerá aquí.</div>`;
+  return items.map(s=>`<div class="measure-row"><span>${new Date(s.workout_date+"T12:00").toLocaleDateString("es-ES",{weekday:"short",day:"numeric",month:"short"})}</span><strong>${esc(routineForSchedule({routine_id:s.routine_id})?.name||"Entrenamiento")}</strong></div>`).join("");
+}
+function miniWeightChart(){
+  const data=state.measurements.slice(-10);if(!data.length)return `<div class="empty"><strong>Sin datos todavía</strong>Registra tu peso para empezar a ver la tendencia.</div>`;
+  const vals=data.map(x=>Number(x.weight_kg)).filter(Number.isFinite), min=Math.min(...vals), max=Math.max(...vals), range=max-min||1;
+  return `<div class="progress-chart">${data.map(x=>{const h=25+((Number(x.weight_kg)-min)/range)*65;return `<div class="chart-bar" style="height:${h}%;" title="${x.weight_kg} kg"></div>`}).join("")}</div><div class="chart-axis"><span>${data[0].weight_kg} kg</span><span>${data[data.length-1].weight_kg} kg</span></div>`;
+}
+
+function renderCalendar(){
+  const d=new Date(state.calendarDate), y=d.getFullYear(), m=d.getMonth();
+  const first=new Date(y,m,1), start=(first.getDay()+6)%7, days=new Date(y,m+1,0).getDate();
+  const prevDays=new Date(y,m,0).getDate();
+  let cells="";
+  for(let i=0;i<42;i++){
+    const day=i-start+1;let date=new Date(y,m,day);let other=day<1||day>days;
+    const id=iso(date), sch=state.scheduled.find(s=>s.workout_date===id), done=state.sessions.some(s=>s.workout_date===id);
+    cells+=`<button class="cal-day ${other?"other":""} ${id===todayISO()?"today":""} ${done?"completed":""}" data-date="${id}">
+      <div class="cal-number">${date.getDate()}</div>${sch?`<div class="cal-routine">${esc(sch.routines?.name||"Entrenamiento")}</div>`:""}
+      ${done?`<div style="font-size:9px;color:var(--accent);margin-top:7px">● completado</div>`:""}</button>`;
+  }
+  $("#view-calendar").innerHTML=`
+    <div class="calendar-wrap">
+      <div class="card calendar-card">
+        <div class="calendar-head"><div><p class="eyebrow">PLANIFICACIÓN</p><h3>${monthName(d)}</h3></div><div class="calendar-actions"><button class="icon-btn" id="cal-prev">‹</button><button class="icon-btn" id="cal-next">›</button><button class="ghost-btn" id="cal-today">Hoy</button></div></div>
+        <div class="calendar-grid">${["LUN","MAR","MIÉ","JUE","VIE","SÁB","DOM"].map(x=>`<div class="cal-label">${x}</div>`).join("")}${cells}</div>
+      </div>
+      <aside class="card side-day"><p class="eyebrow">ACCIONES</p><h3>Planifica tu semana</h3><p>Asigna una rutina a un día del calendario. Desde aquí también puedes iniciar una sesión.</p><button class="primary-btn full" id="schedule-btn">+ Programar entrenamiento</button><div style="height:10px"></div><div class="notice">Los entrenamientos programados se pueden cambiar o eliminar desde el detalle del día.</div></aside>
+    </div>`;
+  $("#cal-prev").onclick=()=>{state.calendarDate=new Date(y,m-1,1);renderCalendar()};
+  $("#cal-next").onclick=()=>{state.calendarDate=new Date(y,m+1,1);renderCalendar()};
+  $("#cal-today").onclick=()=>{state.calendarDate=new Date();renderCalendar()};
+  $("#schedule-btn").onclick=()=>openScheduleModal();
+  $$(".cal-day").forEach(b=>b.onclick=()=>openDay(b.dataset.date));
+}
+
+function openDay(date){
+  const sch=state.scheduled.find(s=>s.workout_date===date), routine=routineForSchedule(sch), done=state.sessions.some(s=>s.workout_date===date);
+  const label=new Date(date+"T12:00").toLocaleDateString("es-ES",{weekday:"long",day:"numeric",month:"long"});
+  modal(label,`
+    ${routine?`<div class="stack"><div><p class="eyebrow">ENTRENAMIENTO</p><h3 style="margin:0;font-family:Manrope">${esc(routine.name)}</h3><p class="muted">${esc(routine.description||"")}</p></div>
+    ${done?`<div class="notice">✓ Esta sesión figura como completada.</div>`:`<button class="primary-btn full" id="day-start">Empezar entrenamiento</button>`}
+    <button class="secondary-btn full" id="day-remove">Eliminar programación</button></div>`
+    :`<div class="empty"><strong>Día libre</strong>No hay ningún entrenamiento programado para este día.</div>`}
+  `);
+  $("#day-start")?.addEventListener("click",()=>{closeModal();openTraining(routine.id,sch.id)});
+  $("#day-remove")?.addEventListener("click",async()=>{if(!sch)return;const {error}=await db.from("scheduled_workouts").delete().eq("id",sch.id).eq("user_id",state.user.id);if(error)return toast(error.message,"error");closeModal();await loadBaseData();renderAll();toast("Programación eliminada")});
+}
+
+async function getRoutineExercises(routineId){
+  const {data,error}=await db.from("routine_exercises").select("*, exercises(*)").eq("routine_id",routineId).eq("user_id",state.user.id).order("exercise_order");
+  if(error){toast(error.message,"error");return []}return data||[];
+}
+
+async function openTraining(routineId,scheduledId){
+  const routine=state.routines.find(r=>r.id===routineId), items=await getRoutineExercises(routineId);
+  if(!items.length){toast("Añade ejercicios a esta rutina antes de entrenar.","error");return}
+  const prevSessions=state.sessions.filter(s=>s.routine_id===routineId).sort((a,b)=>b.workout_date.localeCompare(a.workout_date));
+  let previousSets=[];
+  if(prevSessions[0]){
+    const {data}=await db.from("workout_sets").select("*").eq("session_id",prevSessions[0].id).eq("user_id",state.user.id).order("set_number");
+    previousSets=data||[];
+  }
+  const body=`
+    <div class="stack">
+      <div class="notice">La última sesión${prevSessions[0]?` fue el ${new Date(prevSessions[0].workout_date+"T12:00").toLocaleDateString("es-ES")}`:" todavía no existe"}. Puedes usarla como referencia.</div>
+      <div id="session-form" class="stack">${items.map((it,idx)=>sessionExerciseHTML(it,idx,previousSets)).join("")}</div>
+    </div>`;
+  modal(`${esc(routine.name)} · ${new Date().toLocaleDateString("es-ES",{day:"numeric",month:"short"})}`,body,`<button class="secondary-btn" id="cancel-session">Cancelar</button><button class="primary-btn" id="save-session">Guardar entrenamiento</button>`);
+  $("#cancel-session").onclick=closeModal;
+  $$(".add-set").forEach(btn=>btn.onclick=()=>addSetRow(btn));
+  $$(".remove-set").forEach(btn=>btn.onclick=()=>btn.closest(".set-grid").remove());
+  $("#save-session").onclick=async()=>{
+    const btn=$("#save-session");btn.disabled=true;
+    const {data:session,error}=await db.from("workout_sessions").insert({user_id:state.user.id,routine_id:routineId,scheduled_workout_id:scheduledId||null,workout_date:todayISO(),started_at:new Date().toISOString(),completed_at:new Date().toISOString()}).select().single();
+    if(error){toast(error.message,"error");btn.disabled=false;return}
+    const rows=[];
+    $$(".session-exercise").forEach(box=>{
+      const exerciseId=box.dataset.exerciseId;
+      $$(".set-grid",box).forEach((row,i)=>{
+        const weight=parseFloat($(".set-weight",row)?.value), reps=parseInt($(".set-reps",row)?.value);
+        if(Number.isFinite(weight)||Number.isFinite(reps)) rows.push({user_id:state.user.id,session_id:session.id,exercise_id:exerciseId,set_number:i+1,weight:Number.isFinite(weight)?weight:null,reps:Number.isFinite(reps)?reps:null});
+      });
+    });
+    if(rows.length){const {error:e}=await db.from("workout_sets").insert(rows);if(e){toast(e.message,"error");return}}
+    if(scheduledId) await db.from("scheduled_workouts").update({status:"completed"}).eq("id",scheduledId).eq("user_id",state.user.id);
+    closeModal();await loadBaseData();renderAll();toast("Entrenamiento guardado");
+  };
+}
+function sessionExerciseHTML(it,idx,previous){
+  const prev=previous.filter(s=>s.exercise_id===it.exercise_id);
+  const rows=Array.from({length:it.target_sets||3},(_,i)=>{const p=prev[i];return setRow(i,p?.weight,p?.reps)}).join("");
+  return `<div class="session-exercise" data-exercise-id="${it.exercise_id}"><h4>${idx+1}. ${esc(it.exercises.name)}</h4><p>Objetivo: ${it.target_reps_min||"—"}–${it.target_reps_max||"—"} reps${it.rest_seconds?` · descanso ${it.rest_seconds}s`:""}</p><div class="sets">${rows}</div><button class="add-set">+ Añadir serie</button></div>`;
+}
+function setRow(i,w="",r=""){return `<div class="set-grid"><span>${i+1}</span><input class="set-weight" type="number" step="0.5" min="0" placeholder="kg" value="${w??""}"><input class="set-reps" type="number" min="0" placeholder="reps" value="${r??""}"><button class="remove-set">×</button></div>`}
+function addSetRow(btn){
+  const box=btn.closest(".session-exercise"), sets=$(".sets",box), n=$$(".set-grid",sets).length;
+  sets.insertAdjacentHTML("beforeend",setRow(n));const row=sets.lastElementChild;$(".remove-set",row).onclick=()=>row.remove();
+}
+
+function renderRoutines(){
+  $("#view-routines").innerHTML=`
+    <div class="section-head" style="margin-top:0"><div><h3>Tus rutinas</h3><span>Crea sesiones adaptadas a tu material y objetivos.</span></div><button class="primary-btn" id="new-routine">+ Nueva rutina</button></div>
+    <div class="routine-list">${state.routines.length?state.routines.map(r=>`<div class="routine-row"><div class="routine-color" style="background:${r.color||"var(--accent)"}"></div><div class="routine-main"><strong>${esc(r.name)}</strong><small>${esc(r.description||"Sin descripción")}</small></div><div class="row-actions"><button class="small-btn edit-routine" data-id="${r.id}">Editar</button><button class="small-btn schedule-routine" data-id="${r.id}">Programar</button><button class="small-btn delete-routine" data-id="${r.id}">×</button></div></div>`).join(""):`<div class="empty"><strong>Empieza creando tu primera rutina</strong>Después podrás asignarla al calendario y registrar tus sesiones.</div>`}</div>`;
+  $("#new-routine").onclick=()=>openRoutineModal();
+  $$(".edit-routine").forEach(b=>b.onclick=()=>openRoutineModal(b.dataset.id));
+  $$(".schedule-routine").forEach(b=>b.onclick=()=>openScheduleModal(b.dataset.id));
+  $$(".delete-routine").forEach(b=>b.onclick=()=>deleteRoutine(b.dataset.id));
+}
+async function openRoutineModal(id=null){
+  const routine=id?state.routines.find(r=>r.id===id):null;
+  const items=id?await getRoutineExercises(id):[];
+  const selected=items.map(x=>x.exercise_id);
+  modal(routine?"Editar rutina":"Nueva rutina",`
+    <form id="routine-form" class="stack">
+      <div class="form-grid">
+        <div class="field"><label>Nombre<input id="r-name" required value="${esc(routine?.name||"")}"></label></div>
+        <div class="field"><label>Color<input id="r-color" type="color" value="${routine?.color||"#b7f36b"}"></label></div>
+        <div class="field wide"><label>Descripción<textarea id="r-desc" placeholder="Ej. Tren superior · fuerza e hipertrofia">${esc(routine?.description||"")}</textarea></label></div>
+      </div>
+      <div class="section-head" style="margin:8px 0 0"><h3>Ejercicios</h3><button type="button" class="ghost-btn" id="add-ex">+ Añadir</button></div>
+      <div id="routine-items" class="stack">${items.map((it,i)=>routineExerciseRow(it,i)).join("")}</div>
+      <div class="notice">Puedes dejar el peso vacío y registrarlo durante cada sesión. El objetivo de repeticiones acepta rangos, por ejemplo 8–12.</div>
+    </form>`,
+    `<button class="secondary-btn" id="cancel-routine">Cancelar</button><button class="primary-btn" id="save-routine">Guardar rutina</button>`);
+  $("#cancel-routine").onclick=closeModal;
+  $("#add-ex").onclick=()=>openExercisePicker(selected);
+  $("#save-routine").onclick=async()=>{
+    const name=$("#r-name").value.trim();if(!name)return toast("Pon un nombre a la rutina.","error");
+    const payload={user_id:state.user.id,name,description:$("#r-desc").value.trim(),color:$("#r-color").value};
+    let routineId=id;
+    let error;
+    if(id){({error}=await db.from("routines").update(payload).eq("id",id).eq("user_id",state.user.id))}
+    else{const res=await db.from("routines").insert(payload).select().single();error=res.error;routineId=res.data?.id}
+    if(error){toast(error.message,"error");return}
+    await db.from("routine_exercises").delete().eq("routine_id",routineId).eq("user_id",state.user.id);
+    const rows=$$(".routine-ex-item").map((row,i)=>({
+      user_id:state.user.id,routine_id:routineId,exercise_id:row.dataset.exerciseId,exercise_order:i,
+      target_sets:parseInt($(".sets-input",row).value)||3,
+      target_reps_min:parseInt($(".min-reps",row).value)||null,
+      target_reps_max:parseInt($(".max-reps",row).value)||null,
+      target_weight:parseFloat($(".weight-input",row).value)||null
+    }));
+    if(rows.length){const res=await db.from("routine_exercises").insert(rows);if(res.error)return toast(res.error.message,"error")}
+    closeModal();await loadBaseData();renderRoutines();renderDashboard();toast("Rutina guardada");
+  };
+}
+function routineExerciseRow(it,i){
+  return `<div class="routine-ex-item" data-exercise-id="${it.exercise_id}"><div class="exercise-name">${esc(it.exercises?.name||"Ejercicio")}</div><div><span class="mini-label">SERIES</span><input class="sets-input" type="number" min="1" value="${it.target_sets||3}"></div><div><span class="mini-label">REPS</span><input class="min-reps" type="number" min="0" placeholder="8" value="${it.target_reps_min||""}"><input class="max-reps" style="margin-top:4px" type="number" min="0" placeholder="12" value="${it.target_reps_max||""}"></div><button type="button" class="remove-ex">×</button></div>`;
+}
+function openExercisePicker(selected){
+  const available=state.exercises.filter(e=>!selected.includes(e.id));
+  modal("Añadir ejercicio",`<div class="stack"><input id="exercise-search" placeholder="Buscar ejercicio..."><div id="exercise-list" class="exercise-picker">${exerciseOptions(available)}</div><button class="ghost-btn full" id="new-exercise">+ Crear ejercicio personalizado</button></div>`);
+  const update=()=>{$("#exercise-list").innerHTML=exerciseOptions(available.filter(e=>e.name.toLowerCase().includes($("#exercise-search").value.toLowerCase())))};
+  $("#exercise-search").oninput=update;
+  $$(".exercise-option").forEach(b=>b.onclick=()=>{const ex=state.exercises.find(e=>e.id===b.dataset.id);closeModal();$("#routine-items").insertAdjacentHTML("beforeend",routineExerciseRow({exercise_id:ex.id,exercises:ex,target_sets:3},$$(".routine-ex-item").length));});
+  $("#new-exercise").onclick=()=>openNewExerciseModal();
+}
+function exerciseOptions(list){return list.map(e=>`<button type="button" class="exercise-option" data-id="${e.id}"><strong>${esc(e.name)}</strong><small>${esc(e.category)} · ${esc(e.equipment||"")}</small></button>`).join("")||`<div class="empty">No hay ejercicios que coincidan.</div>`}
+
+async function openNewExerciseModal(){
+  modal("Nuevo ejercicio",`<form id="new-ex-form" class="form-grid"><div class="field"><label>Nombre<input id="ex-name" required></label></div><div class="field"><label>Categoría<input id="ex-category" placeholder="Pecho, espalda..."></label></div><div class="field"><label>Músculo principal<input id="ex-muscle"></label></div><div class="field"><label>Material<input id="ex-equipment" placeholder="Mancuernas"></label></div><div class="field wide"><label>Descripción<textarea id="ex-desc"></textarea></label></div></form>`,`<button class="secondary-btn" id="cancel-ex">Cancelar</button><button class="primary-btn" id="save-ex">Crear ejercicio</button>`);
+  $("#cancel-ex").onclick=closeModal;
+  $("#save-ex").onclick=async()=>{
+    const payload={user_id:state.user.id,name:$("#ex-name").value.trim(),category:$("#ex-category").value.trim()||"Otros",primary_muscle:$("#ex-muscle").value.trim(),equipment:$("#ex-equipment").value.trim(),description:$("#ex-desc").value.trim(),is_system:false};
+    if(!payload.name)return;
+    const {error}=await db.from("exercises").insert(payload);if(error)return toast(error.message,"error");
+    closeModal();await loadBaseData();toast("Ejercicio creado");
+    // Re-open picker to add it immediately if a routine modal exists.
+    if($("#routine-items")) openExercisePicker([]);
+  };
+}
+async function deleteRoutine(id){
+  if(!confirm("¿Eliminar esta rutina? Se eliminará también su planificación, pero no tus sesiones históricas."))return;
+  const {error}=await db.from("routines").delete().eq("id",id).eq("user_id",state.user.id);
+  if(error)return toast(error.message,"error");await loadBaseData();renderRoutines();renderDashboard();toast("Rutina eliminada");
+}
+
+function openScheduleModal(routineId=null){
+  const selected=routineId||state.routines[0]?.id;
+  modal("Programar entrenamiento",`<div class="stack"><div class="field"><label>Rutina<select id="schedule-routine">${state.routines.map(r=>`<option value="${r.id}" ${r.id===selected?"selected":""}>${esc(r.name)}</option>`).join("")}</select></label></div><div class="field"><label>Fecha<input id="schedule-date" type="date" value="${todayISO()}"></label></div><div class="field"><label>Notas<textarea id="schedule-notes" placeholder="Opcional"></textarea></label></div></div>`,`<button class="secondary-btn" id="cancel-schedule">Cancelar</button><button class="primary-btn" id="save-schedule">Programar</button>`);
+  $("#cancel-schedule").onclick=closeModal;
+  $("#save-schedule").onclick=async()=>{
+    const payload={user_id:state.user.id,routine_id:$("#schedule-routine").value,workout_date:$("#schedule-date").value,status:"scheduled",notes:$("#schedule-notes").value.trim()};
+    const {error}=await db.from("scheduled_workouts").upsert(payload,{onConflict:"user_id,workout_date"});
+    // If there is no unique constraint, retry with insert.
+    if(error){
+      const res=await db.from("scheduled_workouts").insert(payload);
+      if(res.error)return toast(res.error.message,"error");
+    }
+    closeModal();await loadBaseData();renderAll();toast("Entrenamiento programado");
+  };
+}
+function openQuickWorkout(){
+  if(state.routines.length)openScheduleModal();
+  else{toast("Crea primero una rutina.","error");switchView("routines")}
+}
+
+function renderProgress(){
+  const latest=state.measurements[state.measurements.length-1], first=state.measurements[0];
+  const diff=latest&&first?Number(latest.weight_kg)-Number(first.weight_kg):0;
+  $("#view-progress").innerHTML=`
+    <div class="metric-grid">
+      <div class="metric"><span>PESO ACTUAL</span><strong>${latest?.weight_kg??"—"} ${latest?"kg":""}</strong></div>
+      <div class="metric"><span>CAMBIO TOTAL</span><strong>${first&&latest?`${diff>0?"+":""}${diff.toFixed(1)} kg`:"—"}</strong></div>
+      <div class="metric"><span>SESIONES</span><strong>${state.sessions.length}</strong></div>
+    </div>
+    <div class="two-col" style="margin-top:18px">
+      <div class="card"><div class="card-title"><h3>Peso corporal</h3><button class="secondary-btn" id="progress-add-weight">+ Añadir</button></div>${weightHistoryChart()}</div>
+      <div class="card"><div class="card-title"><h3>Historial</h3><span class="muted">${state.measurements.length} registros</span></div><div class="measure-list">${[...state.measurements].reverse().slice(0,12).map(m=>`<div class="measure-row"><span>${new Date(m.measurement_date+"T12:00").toLocaleDateString("es-ES")}</span><strong>${m.weight_kg} kg</strong></div>`).join("")||`<div class="empty">Aún no hay mediciones.</div>`}</div></div>
+    </div>`;
+  $("#progress-add-weight").onclick=openMeasurementModal;
+}
+function weightHistoryChart(){
+  const data=state.measurements.slice(-14);if(!data.length)return `<div class="empty"><strong>Tu gráfico aparecerá aquí</strong>Registra peso desde el botón de arriba.</div>`;
+  const vals=data.map(x=>Number(x.weight_kg)), min=Math.min(...vals),max=Math.max(...vals),range=max-min||1;
+  return `<div class="progress-chart" style="height:260px">${data.map(x=>{const h=20+((Number(x.weight_kg)-min)/range)*75;return `<div class="chart-bar" style="height:${h}%" title="${x.weight_kg} kg"></div>`}).join("")}</div><div class="chart-axis"><span>${data[0].weight_kg} kg</span><span>${data[data.length-1].weight_kg} kg</span></div>`;
+}
+function openMeasurementModal(){
+  modal("Registrar peso",`<div class="form-grid"><div class="field"><label>Peso (kg)<input id="m-weight" type="number" step="0.1" min="0" value="${state.measurements.at(-1)?.weight_kg||""}" autofocus></label></div><div class="field"><label>Fecha<input id="m-date" type="date" value="${todayISO()}"></label></div><div class="field"><label>Cintura (cm)<input id="m-waist" type="number" step="0.1"></label></div><div class="field"><label>Pecho (cm)<input id="m-chest" type="number" step="0.1"></label></div><div class="field"><label>Brazo (cm)<input id="m-arm" type="number" step="0.1"></label></div><div class="field"><label>Muslo (cm)<input id="m-thigh" type="number" step="0.1"></label></div></div>`,`<button class="secondary-btn" id="cancel-measure">Cancelar</button><button class="primary-btn" id="save-measure">Guardar</button>`);
+  $("#cancel-measure").onclick=closeModal;
+  $("#save-measure").onclick=async()=>{
+    const w=parseFloat($("#m-weight").value);if(!Number.isFinite(w))return toast("Introduce un peso válido.","error");
+    const payload={user_id:state.user.id,measurement_date:$("#m-date").value,weight_kg:w,waist_cm:parseFloat($("#m-waist").value)||null,chest_cm:parseFloat($("#m-chest").value)||null,arm_cm:parseFloat($("#m-arm").value)||null,thigh_cm:parseFloat($("#m-thigh").value)||null};
+    const {error}=await db.from("body_measurements").insert(payload);if(error)return toast(error.message,"error");
+    closeModal();await loadBaseData();renderAll();toast("Medición guardada");
+  };
+}
+
+function renderProfile(){
+  const p=state.profile||{};
+  $("#view-profile").innerHTML=`
+    <div class="two-col">
+      <div class="card"><div class="card-title"><h3>Datos personales</h3></div><div class="stack"><div class="field"><label>Nombre<input id="profile-name" value="${esc(p.name||"Nil")}"></label></div><div class="field"><label>Altura (cm)<input id="profile-height" type="number" step="0.1" value="${p.height_cm||""}"></label></div><div class="notice">Cuenta: ${esc(state.user.email||"")}</div><button class="primary-btn" id="save-profile">Guardar cambios</button></div></div>
+      <div class="card"><div class="card-title"><h3>Tu cuenta</h3></div><div class="measure-list"><div class="measure-row"><span>Email</span><strong>${esc(state.user.email||"")}</strong></div><div class="measure-row"><span>Entrenamientos</span><strong>${state.sessions.length}</strong></div><div class="measure-row"><span>Rutinas</span><strong>${state.routines.length}</strong></div><div class="measure-row"><span>Ejercicios disponibles</span><strong>${state.exercises.length}</strong></div></div></div>
+    </div>`;
+  $("#save-profile").onclick=async()=>{
+    const {error}=await db.from("profiles").update({name:$("#profile-name").value.trim(),height_cm:parseFloat($("#profile-height").value)||null}).eq("id",state.user.id);
+    if(error)return toast(error.message,"error");await loadBaseData();renderAll();toast("Perfil actualizado");
+  };
+}
+
+init();
