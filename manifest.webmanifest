@@ -1,0 +1,12 @@
+{
+  "name": "Fitness Tracker",
+  "short_name": "Fitness",
+  "start_url": "/fitness-tracker/",
+  "display": "standalone",
+  "background_color": "#090c11",
+  "theme_color": "#090c11",
+  "description": "Personal fitness tracker",
+  "icons": [
+    {"src": "/fitness-tracker/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}
+  ]
+}

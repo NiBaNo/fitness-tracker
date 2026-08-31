@@ -51,27 +51,77 @@ const LANG = {
     "Introduce un peso válido.":"Introdueix un pes vàlid.","Pon un nombre a la rutina.":"Posa un nom a la rutina.",
     "Eliminar esta rutina? Se eliminará también su planificación, pero no tus sesiones históricas.":"Eliminar aquesta rutina? També se n'eliminarà la planificació, però no les teves sessions històriques.",
     "Idioma":"Idioma","Català":"Català","Castellano":"Castellà",
-    "ÚLTIMOS REGISTROS":"ÚLTIMS REGISTRES"
+    "ÚLTIMOS REGISTROS":"ÚLTIMS REGISTRES",
+    "today":"avui",
+    "restDay":"Dia de descans",
+    "trainingReady":"La teva sessió està preparada. Registra cada sèrie i segueix la teva progressió.",
+    "noTraining":"No hi ha cap entrenament programat per avui. Pots afegir-ne un des del calendari.",
+    "completed":"Completat",
+    "scheduled":"Programat",
+    "training":"Entrenament",
+    "start":"Començar",
+    "viewCalendar":"Veure calendari",
+    "viewSession":"Veure sessió",
+    "weightNow":"PES ACTUAL",
+    "registered":"Registrat el",
+    "addFirstMeasurement":"Afegeix la teva primera mesura",
+    "registerWeight":"Registrar pes",
+    "thisWeek":"Aquesta setmana",
+    "sessions":"sessions",
+    "completedTrainings":"entrenaments completats",
+    "recentActivity":"Activitat recent",
+    "weightProgress":"Progrés del pes",
+    "latestRecords":"Últims registres",
+    "PROGRESS":"PROGRÉS"
   },
-  es: {}
+  es: {
+    "today":"hoy",
+    "restDay":"Día de descanso",
+    "trainingReady":"Tu sesión está preparada. Registra cada serie y sigue tu progresión.",
+    "noTraining":"No hay ningún entrenamiento programado para hoy. Puedes añadir uno desde el calendario.",
+    "completed":"Completado",
+    "scheduled":"Programado",
+    "training":"Entrenamiento",
+    "start":"Empezar",
+    "viewCalendar":"Ver calendario",
+    "viewSession":"Ver sesión",
+    "weightNow":"PESO ACTUAL",
+    "registered":"Registrado el",
+    "addFirstMeasurement":"Añade tu primera medición",
+    "registerWeight":"Registrar peso",
+    "thisWeek":"Esta semana",
+    "sessions":"sesiones",
+    "completedTrainings":"entrenamientos completados",
+    "recentActivity":"Actividad reciente",
+    "weightProgress":"Progreso de peso",
+    "latestRecords":"Últimos registros",
+    "PROGRESS":"PROGRESO",
+    "OVERVIEW":"RESUMEN","PLANNING":"PLANIFICACIÓN","PROGRAMMING":"PROGRAMACIÓN","ACCOUNT":"CUENTA"
+  }
 };
 
 let currentLang = localStorage.getItem("fitness-language") || "ca";
 function tr(value){
   return currentLang === "ca" ? (LANG.ca[value] || value) : value;
 }
+const t = tr;
+const locale = () => currentLang === "ca" ? "ca-ES" : "es-ES";
 function translateTree(root=document){
+  const dict = LANG[currentLang] || {};
   const walker=document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const nodes=[];
   while(walker.nextNode()) nodes.push(walker.currentNode);
   nodes.forEach(node=>{
     if(!node.nodeValue.trim()) return;
     let text=node.nodeValue;
-    Object.keys(LANG.ca).forEach(k=>{ if(text.includes(k)) text=text.split(k).join(LANG.ca[k]); });
+    Object.keys(dict).forEach(k=>{
+      if(text.includes(k)) text=text.split(k).join(dict[k]);
+    });
     node.nodeValue=text;
   });
   root.querySelectorAll?.("input[placeholder]").forEach(el=>{
-    if(currentLang==="ca") el.placeholder=tr(el.placeholder);
+    const translated=tr(el.placeholder);
+    if(translated!==el.placeholder) el.placeholder=translated;
   });
 }
 function setLanguage(lang){
@@ -107,6 +157,7 @@ const state = {
   scheduled: [],
   measurements: [],
   sessions: [],
+  workoutSets: [],
   recurrences: [],
   activeRoutine: null
 };
@@ -197,7 +248,7 @@ function switchView(view){
     dashboard:["OVERVIEW","Inicio"],calendar:["PLANNING","Calendario"],
     routines:["PROGRAMMING","Rutinas"],progress:["PROGRESS","Progreso"],profile:["ACCOUNT","Mi perfil"]
   }[view];
-  $("#page-eyebrow").textContent=meta[0];$("#page-title").textContent=meta[1];
+  $("#page-eyebrow").textContent=t(meta[0]);$("#page-title").textContent=t(meta[1]);
   if(view==="calendar") renderCalendar();
   if(view==="routines") renderRoutines();
   if(view==="progress") renderProgress();
@@ -206,18 +257,20 @@ function switchView(view){
 
 async function loadBaseData(){
   const uid=state.user.id;
-  const [p,r,e,s,m,w,w2] = await Promise.all([
+  const [p,r,e,s,m,w,w2,ws] = await Promise.all([
     db.from("profiles").select("*").eq("id",uid).maybeSingle(),
     db.from("routines").select("*").eq("user_id",uid).order("created_at"),
     db.from("exercises").select("*").or(`is_system.eq.true,user_id.eq.${uid}`).order("name"),
     db.from("scheduled_workouts").select("*, routines(name,color)").eq("user_id",uid).order("workout_date"),
     db.from("body_measurements").select("*").eq("user_id",uid).order("measurement_date"),
     db.from("workout_sessions").select("*").eq("user_id",uid).order("workout_date"),
-    db.from("workout_recurrences").select("*, routines(name,color)").eq("user_id",uid).order("start_date")
+    db.from("workout_recurrences").select("*, routines(name,color)").eq("user_id",uid).order("start_date"),
+    db.from("workout_sets").select("*").eq("user_id",uid).order("created_at")
   ]);
   if(p.error) console.error(p.error); state.profile=p.data;
   state.routines=r.data||[]; state.exercises=e.data||[]; state.scheduled=s.data||[];
-  state.measurements=m.data||[]; state.sessions=w.data||[];
+  state.measurements=m.data||[]; state.sessions=w.data||[]; state.workoutSets=ws?.data||[];
+  if(ws?.error) console.warn("Workout sets unavailable:",ws.error.message);
   state.recurrences=w2?.data||[]; if(w2?.error) console.warn("Recurring schedules unavailable:",w2.error.message);
   $("#sidebar-name").textContent=state.profile?.name||"Nil";
 }
@@ -271,41 +324,85 @@ function getScheduleForDate(date){
 }
 function routineForSchedule(s){return state.routines.find(r=>r.id===s?.routine_id)}
 
+function getDateISOOffset(days){
+  const d=new Date(); d.setDate(d.getDate()+days); return iso(d);
+}
+function startOfWeekISO(){
+  const d=new Date(); d.setDate(d.getDate()-((d.getDay()+6)%7)); return iso(d);
+}
+function startOfMonthISO(){
+  const d=new Date(); d.setDate(1); return iso(d);
+}
+function sessionStats(){
+  const today=todayISO(), weekStart=startOfWeekISO(), monthStart=startOfMonthISO();
+  const weekSessions=state.sessions.filter(s=>s.workout_date>=weekStart && s.workout_date<=today);
+  const monthSessions=state.sessions.filter(s=>s.workout_date>=monthStart && s.workout_date<=today);
+  const weekSessionIds=new Set(weekSessions.map(s=>s.id));
+  const monthSessionIds=new Set(monthSessions.map(s=>s.id));
+  const weekSets=state.workoutSets.filter(s=>weekSessionIds.has(s.session_id));
+  const monthSets=state.workoutSets.filter(s=>monthSessionIds.has(s.session_id));
+  const volume=sets=>sets.reduce((sum,s)=>{
+    const w=Number(s.weight), r=Number(s.reps);
+    return sum+(Number.isFinite(w)&&Number.isFinite(r)?w*r:0);
+  },0);
+  const completedDays=new Set(state.sessions.map(s=>s.workout_date));
+  let streak=0, cursor=new Date();
+  // A streak counts consecutive calendar days with at least one completed session.
+  while(completedDays.has(iso(cursor))){streak++;cursor.setDate(cursor.getDate()-1);}
+  return {weekSessions,monthSessions,weekSets,monthSets,weekVolume:volume(weekSets),monthVolume:volume(monthSets),streak};
+}
+function formatVolume(v){
+  if(v>=1000) return `${(v/1000).toLocaleString(locale(),{maximumFractionDigits:1})}k kg`;
+  return `${Math.round(v).toLocaleString(locale())} kg`;
+}
 function renderDashboard(){
   const today=getTodaySchedule(), routine=routineForSchedule(today);
   const completed=state.sessions.some(s=>s.workout_date===todayISO());
   const latest=state.measurements[state.measurements.length-1];
+  const previous=state.measurements.length>1?state.measurements[state.measurements.length-2]:null;
+  const stats=sessionStats();
+  const weekTarget=new Set(state.scheduled.filter(s=>s.workout_date>=startOfWeekISO()&&s.workout_date<=todayISO()).map(s=>s.workout_date)).size
+    + [...Array(7)].filter((_,i)=>{const d=new Date();d.setDate(d.getDate()-((d.getDay()+6)%7)+i);return !state.scheduled.some(s=>s.workout_date===iso(d))&&!!recurringScheduleForDate(iso(d));}).length;
   const name=(state.profile?.name||"Nil").split(" ")[0];
+
+  const weightChange=latest&&previous?Number(latest.weight_kg)-Number(previous.weight_kg):null;
   $("#view-dashboard").innerHTML=`
     <div class="hero-grid">
       <article class="hero-card">
-        <p class="eyebrow">HOY · ${new Intl.DateTimeFormat(currentLang==="ca"?"ca-ES":"es-ES",{weekday:"long"}).format(new Date()).toUpperCase()}</p>
-        <h3>${routine ? esc(routine.name) : "Día de descanso"}</h3>
-        <p>${routine ? esc(routine.description||"Tu sesión está lista. Registra cada serie y sigue tu progresión.") : "No hay ningún entrenamiento programado para hoy. Puedes añadir uno desde el calendario."}</p>
-        ${routine?`<div class="hero-meta"><span class="tag">${completed?"✓ Completado":"Programado"}</span><span class="tag">${routine.color?"Rutina personalizada":"Entrenamiento"}</span></div>`:""}
+        <p class="eyebrow">${t("today").toUpperCase()} · ${new Intl.DateTimeFormat(locale(),{weekday:"long"}).format(new Date()).toUpperCase()}</p>
+        <h3>${routine ? esc(routine.name) : t("restDay")}</h3>
+        <p>${routine ? esc(routine.description||t("trainingReady")) : t("noTraining")}</p>
+        ${routine?`<div class="hero-meta"><span class="tag">${completed?"✓ "+t("completed"):t("scheduled")}</span><span class="tag">${t("training")}</span></div>`:""}
         <div class="hero-actions">
-          ${routine&&!completed?`<button class="primary-btn" id="start-today">Empezar entrenamiento →</button>`:`<button class="secondary-btn" id="open-calendar">Ver calendario</button>`}
-          ${completed?`<button class="ghost-btn" id="view-session">Ver sesión</button>`:""}
+          ${routine&&!completed?`<button class="primary-btn" id="start-today">${t("start")} →</button>`:`<button class="secondary-btn" id="open-calendar">${t("viewCalendar")}</button>`}
+          ${completed?`<button class="ghost-btn" id="view-session">${t("viewSession")}</button>`:""}
         </div>
       </article>
       <article class="card stat-card">
-        <span class="label">PESO ACTUAL</span>
+        <span class="label">${t("weightNow")}</span>
         <div class="stat-value">${latest?.weight_kg!=null?`${latest.weight_kg} kg`:"—"}</div>
-        <div class="stat-sub">${latest?`Registrado el ${new Date(latest.measurement_date+"T12:00").toLocaleDateString(currentLang==="ca"?"ca-ES":"es-ES")}`:"Añade tu primera medición"}</div>
-        <div style="margin-top:22px"><button class="secondary-btn" id="add-weight">+ Registrar peso</button></div>
+        <div class="stat-sub">${latest?`${t("registered")} ${new Date(latest.measurement_date+"T12:00").toLocaleDateString(locale())}`:t("addFirstMeasurement")}${weightChange!==null?` · ${weightChange>0?"+":""}${weightChange.toFixed(1)} kg`:""}</div>
+        <div style="margin-top:22px"><button class="secondary-btn" id="add-weight">+ ${t("registerWeight")}</button></div>
       </article>
     </div>
 
-    <div class="section-head"><h3>Esta semana</h3><span>${state.sessions.filter(s=>{const d=new Date(s.workout_date+"T12:00");const n=new Date();const diff=(n-d)/86400000;return diff>=0&&diff<7}).length} entrenamientos completados</span></div>
+    <div class="stats-grid">
+      <article class="card dashboard-stat"><span>${t("thisWeek")}</span><strong>${stats.weekSessions.length}</strong><small>${t("sessions")}</small></article>
+      <article class="card dashboard-stat"><span>${currentLang==="ca"?"AQUEST MES":"ESTE MES"}</span><strong>${stats.monthSessions.length}</strong><small>${t("sessions")}</small></article>
+      <article class="card dashboard-stat"><span>${currentLang==="ca"?"RACHA ACTUAL":"RACHA ACTUAL"}</span><strong>${stats.streak} ${stats.streak?"":"—"}</strong><small>${currentLang==="ca"?"dies consecutius":"días consecutivos"}</small></article>
+      <article class="card dashboard-stat"><span>${currentLang==="ca"?"VOLUMEN AQUESTA SETMANA":"VOLUMEN ESTA SEMANA"}</span><strong>${formatVolume(stats.weekVolume)}</strong><small>${currentLang==="ca"?"kg × repeticions":"kg × repeticiones"}</small></article>
+    </div>
+
+    <div class="section-head"><h3>${t("thisWeek")}</h3><span>${stats.weekSessions.length} ${t("completedTrainings")}</span></div>
     <div class="card week-card">${weekBoxes()}</div>
 
     <div class="two-col">
       <div>
-        <div class="section-head"><h3>Actividad reciente</h3><span>${state.sessions.length} sesiones</span></div>
+        <div class="section-head"><h3>${t("recentActivity")}</h3><span>${state.sessions.length} ${t("sessions")}</span></div>
         <div class="card">${recentSessions()}</div>
       </div>
       <div>
-        <div class="section-head"><h3>Progreso de peso</h3><span>Últimos registros</span></div>
+        <div class="section-head"><h3>${t("weightProgress")}</h3><span>${t("latestRecords")}</span></div>
         <div class="card">${miniWeightChart()}</div>
       </div>
     </div>`;
@@ -320,7 +417,7 @@ function renderDashboard(){
   });
   $("#open-calendar")?.addEventListener("click",()=>switchView("calendar"));
   $("#add-weight")?.addEventListener("click",openMeasurementModal);
-  $("#view-session")?.addEventListener("click",()=>{toast("El historial detallado se abrirá desde Progreso.");switchView("progress")});
+  $("#view-session")?.addEventListener("click",()=>{toast(currentLang==="ca"?"L'historial detallat és a Progrés.":"El historial detallado está en Progreso.");switchView("progress")});
 }
 function weekBoxes(){
   const now=new Date(), monday=new Date(now); monday.setDate(now.getDate()-(now.getDay()+6)%7);
