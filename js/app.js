@@ -418,13 +418,14 @@ async function openRoutineModal(id=null){
     if(id){({error}=await db.from("routines").update(payload).eq("id",id).eq("user_id",state.user.id))}
     else{const res=await db.from("routines").insert(payload).select().single();error=res.error;routineId=res.data?.id}
     if(error){toast(error.message,"error");return}
-    await db.from("routine_exercises").delete().eq("routine_id",routineId).eq("user_id",state.user.id);
+    const deleteResult = await db.from("routine_exercises").delete().eq("routine_id",routineId).eq("user_id",state.user.id);
+    if(deleteResult.error){toast(deleteResult.error.message,"error");return}
     const rows=$$(".routine-ex-item").map((row,i)=>({
       user_id:state.user.id,routine_id:routineId,exercise_id:row.dataset.exerciseId,exercise_order:i,
-      target_sets:parseInt($(".sets-input",row).value)||3,
-      target_reps_min:parseInt($(".min-reps",row).value)||null,
-      target_reps_max:parseInt($(".max-reps",row).value)||null,
-      target_weight:parseFloat($(".weight-input",row).value)||null
+      target_sets:parseInt($(".sets-input",row)?.value)||3,
+      target_reps_min:parseInt($(".min-reps",row)?.value)||null,
+      target_reps_max:parseInt($(".max-reps",row)?.value)||null,
+      target_weight:parseFloat($(".weight-input",row)?.value)||null
     }));
     if(rows.length){const res=await db.from("routine_exercises").insert(rows);if(res.error)return toast(res.error.message,"error")}
     closeModal();await loadBaseData();renderRoutines();renderDashboard();toast("Rutina guardada");
@@ -433,16 +434,110 @@ async function openRoutineModal(id=null){
 function routineExerciseRow(it,i){
   return `<div class="routine-ex-item" data-exercise-id="${it.exercise_id}"><div class="exercise-name">${esc(it.exercises?.name||"Ejercicio")}</div><div><span class="mini-label">SERIES</span><input class="sets-input" type="number" min="1" value="${it.target_sets||3}"></div><div><span class="mini-label">REPS</span><input class="min-reps" type="number" min="0" placeholder="8" value="${it.target_reps_min||""}"><input class="max-reps" style="margin-top:4px" type="number" min="0" placeholder="12" value="${it.target_reps_max||""}"></div><button type="button" class="remove-ex">×</button></div>`;
 }
-function openExercisePicker(selected){
-  const available=state.exercises.filter(e=>!selected.includes(e.id));
-  modal("Añadir ejercicio",`<div class="stack"><input id="exercise-search" placeholder="Buscar ejercicio..."><div id="exercise-list" class="exercise-picker">${exerciseOptions(available)}</div><button class="ghost-btn full" id="new-exercise">+ Crear ejercicio personalizado</button></div>`);
-  const update=()=>{$("#exercise-list").innerHTML=exerciseOptions(available.filter(e=>e.name.toLowerCase().includes($("#exercise-search").value.toLowerCase())))};
-  $("#exercise-search").oninput=update;
-  $$(".exercise-option").forEach(b=>b.onclick=()=>{const ex=state.exercises.find(e=>e.id===b.dataset.id);closeModal();$("#routine-items").insertAdjacentHTML("beforeend",routineExerciseRow({exercise_id:ex.id,exercises:ex,target_sets:3},$$(".routine-ex-item").length));});
-  $("#new-exercise").onclick=()=>openNewExerciseModal();
+function exerciseOptions(list){
+  return list.map(e => `
+    <button type="button" class="exercise-option" data-id="${e.id}">
+      <strong>${esc(e.name)}</strong>
+      <small>${esc(e.category || "Otros")} · ${esc(e.equipment || "")}</small>
+    </button>
+  `).join("") || `
+    <div class="empty">
+      <strong>${currentLang==="ca" ? "Cap exercici trobat" : "No hay ejercicios"}</strong>
+      ${currentLang==="ca" ? "Prova una altra cerca." : "Prueba otra búsqueda."}
+    </div>`;
 }
-function exerciseOptions(list){return list.map(e=>`<button type="button" class="exercise-option" data-id="${e.id}"><strong>${esc(e.name)}</strong><small>${esc(e.category)} · ${esc(e.equipment||"")}</small></button>`).join("")||`<div class="empty">No hay ejercicios que coincidan.</div>`}
 
+function openExercisePicker(selected=[]){
+  const routineModal = $("#modal-backdrop");
+  if(!routineModal) return;
+
+  const alreadySelected = $$(".routine-ex-item").map(row=>row.dataset.exerciseId);
+  const available = state.exercises.filter(e=>!alreadySelected.includes(e.id));
+
+  // Keep the routine modal alive and place the exercise picker above it.
+  const existing = $("#exercise-picker-backdrop");
+  if(existing) existing.remove();
+
+  const pickerBackdrop = document.createElement("div");
+  pickerBackdrop.className = "modal-backdrop";
+  pickerBackdrop.id = "exercise-picker-backdrop";
+  pickerBackdrop.style.zIndex = "200";
+  pickerBackdrop.innerHTML = `
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3>${currentLang==="ca"?"Afegir exercici":"Añadir ejercicio"}</h3>
+        <button type="button" class="modal-close" id="picker-close">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="stack">
+          <input id="exercise-search"
+                 placeholder="${currentLang==="ca"?"Cerca exercici...":"Buscar ejercicio..."}">
+          <div id="exercise-list" class="exercise-picker">
+            ${exerciseOptions(available)}
+          </div>
+          <button type="button" class="ghost-btn full" id="new-exercise-from-picker">
+            + ${currentLang==="ca"?"Crear exercici personalitzat":"Crear ejercicio personalizado"}
+          </button>
+        </div>
+      </div>
+    </div>`;
+
+  // Append inside the existing modal backdrop. The routine remains mounted.
+  routineModal.appendChild(pickerBackdrop);
+
+  const closePicker = () => pickerBackdrop.remove();
+
+  $("#picker-close").onclick = closePicker;
+
+  pickerBackdrop.addEventListener("click", e => {
+    if(e.target === pickerBackdrop) closePicker();
+  });
+
+  function bindPickerOptions(){
+    $$(".exercise-option", pickerBackdrop).forEach(btn => {
+      btn.onclick = e => {
+        e.preventDefault();
+        e.stopPropagation();
+
+        const ex = state.exercises.find(x => x.id === btn.dataset.id);
+        if(!ex) return;
+
+        const items = $("#routine-items");
+        if(!items) return;
+
+        items.insertAdjacentHTML(
+          "beforeend",
+          routineExerciseRow({
+            exercise_id: ex.id,
+            exercises: ex,
+            target_sets: 3
+          }, $$(".routine-ex-item", items).length)
+        );
+
+        closePicker();
+        toast(currentLang==="ca" ? "Exercici afegit" : "Ejercicio añadido");
+      };
+    });
+  }
+
+  $("#exercise-search").oninput = () => {
+    const q = $("#exercise-search").value.toLowerCase().trim();
+    $("#exercise-list").innerHTML = exerciseOptions(
+      available.filter(e => e.name.toLowerCase().includes(q))
+    );
+    bindPickerOptions();
+  };
+
+  $("#new-exercise-from-picker").onclick = e => {
+    e.preventDefault();
+    e.stopPropagation();
+    closePicker();
+    openNewExerciseModal();
+  };
+
+  bindPickerOptions();
+  setTimeout(() => $("#exercise-search")?.focus(), 0);
+}
 async function openNewExerciseModal(){
   modal("Nuevo ejercicio",`<form id="new-ex-form" class="form-grid"><div class="field"><label>Nombre<input id="ex-name" required></label></div><div class="field"><label>Categoría<input id="ex-category" placeholder="Pecho, espalda..."></label></div><div class="field"><label>Músculo principal<input id="ex-muscle"></label></div><div class="field"><label>Material<input id="ex-equipment" placeholder="Mancuernas"></label></div><div class="field wide"><label>Descripción<textarea id="ex-desc"></textarea></label></div></form>`,`<button class="secondary-btn" id="cancel-ex">Cancelar</button><button class="primary-btn" id="save-ex">Crear ejercicio</button>`);
   $("#cancel-ex").onclick=closeModal;
@@ -516,7 +611,7 @@ function renderProfile(){
   const p=state.profile||{};
   $("#view-profile").innerHTML=`
     <div class="two-col">
-      <div class="card"><div class="card-title"><h3>Datos personales</h3></div><div class="stack"><div class="field"><label>Nombre<input id="profile-name" value="${esc(p.name||"Nil")}"></label></div><div class="field"><label>Idioma<select id="profile-language"><option value="ca" ${currentLang==="ca"?"selected":""}>Català</option><option value="es" ${currentLang==="es"?"selected":""}>Castellà</option></select></label></div><div class="field"><label>Altura (cm)<input id="profile-height" type="number" step="0.1" value="${p.height_cm||""}"></label></div><div class="notice">Cuenta: ${esc(state.user.email||"")}</div><button class="primary-btn" id="save-profile">Guardar</button></div></div>
+      <div class="card"><div class="card-title"><h3>Datos personales</h3></div><div class="stack"><div class="field"><label>Nombre<input id="profile-name" value="${esc(p.name||"Nil")}"></label></div><div class="field"><label>Idioma<select id="profile-language"><option value="ca" ${currentLang==="ca"?"selected":""}>Català</option><option value="es" ${currentLang==="es"?"selected":""}>Castellà</option></select></label></div><div class="field"><label>Altura (cm)<input id="profile-height" type="number" step="0.1" value="${p.height_cm||""}"></label></div><div class="notice">Cuenta: ${esc(state.user.email||"")}</div><button class="primary-btn" id="save-profile">Guardar cambios</button></div></div>
       <div class="card"><div class="card-title"><h3>Tu cuenta</h3></div><div class="measure-list"><div class="measure-row"><span>Email</span><strong>${esc(state.user.email||"")}</strong></div><div class="measure-row"><span>Entrenamientos</span><strong>${state.sessions.length}</strong></div><div class="measure-row"><span>Rutinas</span><strong>${state.routines.length}</strong></div><div class="measure-row"><span>Ejercicios disponibles</span><strong>${state.exercises.length}</strong></div></div></div>
     </div>`;
   $("#profile-language")?.addEventListener("change",e=>setLanguage(e.target.value));
