@@ -107,6 +107,7 @@ const state = {
   scheduled: [],
   measurements: [],
   sessions: [],
+  recurrences: [],
   activeRoutine: null
 };
 
@@ -205,17 +206,19 @@ function switchView(view){
 
 async function loadBaseData(){
   const uid=state.user.id;
-  const [p,r,e,s,m,w] = await Promise.all([
+  const [p,r,e,s,m,w,w2] = await Promise.all([
     db.from("profiles").select("*").eq("id",uid).maybeSingle(),
     db.from("routines").select("*").eq("user_id",uid).order("created_at"),
     db.from("exercises").select("*").or(`is_system.eq.true,user_id.eq.${uid}`).order("name"),
     db.from("scheduled_workouts").select("*, routines(name,color)").eq("user_id",uid).order("workout_date"),
     db.from("body_measurements").select("*").eq("user_id",uid).order("measurement_date"),
-    db.from("workout_sessions").select("*").eq("user_id",uid).order("workout_date")
+    db.from("workout_sessions").select("*").eq("user_id",uid).order("workout_date"),
+    db.from("workout_recurrences").select("*, routines(name,color)").eq("user_id",uid).order("start_date")
   ]);
   if(p.error) console.error(p.error); state.profile=p.data;
   state.routines=r.data||[]; state.exercises=e.data||[]; state.scheduled=s.data||[];
   state.measurements=m.data||[]; state.sessions=w.data||[];
+  state.recurrences=w2?.data||[]; if(w2?.error) console.warn("Recurring schedules unavailable:",w2.error.message);
   $("#sidebar-name").textContent=state.profile?.name||"Nil";
 }
 
@@ -224,8 +227,47 @@ function renderAll(){
   renderDashboard();renderCalendar();renderRoutines();renderProgress();renderProfile();
 }
 
-function getTodaySchedule(){
-  return state.scheduled.find(x=>x.workout_date===todayISO());
+function parseISODate(value){
+  const [y,m,d]=value.split("-").map(Number);
+  return new Date(y,m-1,d,12);
+}
+function isoWeekday(value){
+  const d=typeof value==="string"?parseISODate(value):value;
+  const day=d.getDay();
+  return day===0?7:day;
+}
+function recurrenceMatchesDate(rec, date){
+  if(!rec) return false;
+  if(date < rec.start_date) return false;
+  if(rec.end_date && date > rec.end_date) return false;
+  const weekdays=Array.isArray(rec.weekdays)?rec.weekdays.map(Number):[];
+  return weekdays.includes(isoWeekday(date));
+}
+function recurringScheduleForDate(date){
+  const candidates=state.recurrences.filter(r=>recurrenceMatchesDate(r,date));
+  if(!candidates.length) return null;
+  const concrete=state.scheduled.find(s=>s.workout_date===date);
+  if(concrete) return concrete.status==="cancelled" ? null : concrete;
+  const rec=candidates[0];
+  return {
+    id:null,
+    recurrence_id:rec.id,
+    routine_id:rec.routine_id,
+    workout_date:date,
+    status:"scheduled",
+    notes:rec.notes,
+    routines:rec.routines,
+    is_recurring:true
+  };
+}
+function getTodaySchedule(){ return getScheduleForDate(todayISO()); }
+function getScheduleForDate(date){
+  const concrete=state.scheduled.find(s=>s.workout_date===date);
+  if(concrete){
+    if(concrete.status==="cancelled") return null;
+    return concrete;
+  }
+  return recurringScheduleForDate(date);
 }
 function routineForSchedule(s){return state.routines.find(r=>r.id===s?.routine_id)}
 
@@ -268,7 +310,14 @@ function renderDashboard(){
       </div>
     </div>`;
 
-  $("#start-today")?.addEventListener("click",()=>openTraining(routine.id,today?.id));
+  $("#start-today")?.addEventListener("click",async()=>{
+    if(today?.is_recurring && !today.id){
+      const {data,error}=await db.from("scheduled_workouts").insert({user_id:state.user.id,routine_id:today.routine_id,workout_date:todayISO(),status:"scheduled",notes:today.notes,recurrence_id:today.recurrence_id,is_exception:true}).select().single();
+      if(error)return toast(error.message,"error");
+      await loadBaseData();
+      openTraining(routine.id,data.id);
+    }else openTraining(routine.id,today?.id);
+  });
   $("#open-calendar")?.addEventListener("click",()=>switchView("calendar"));
   $("#add-weight")?.addEventListener("click",openMeasurementModal);
   $("#view-session")?.addEventListener("click",()=>{toast("El historial detallado se abrirá desde Progreso.");switchView("progress")});
@@ -295,22 +344,31 @@ function miniWeightChart(){
 function renderCalendar(){
   const d=new Date(state.calendarDate), y=d.getFullYear(), m=d.getMonth();
   const first=new Date(y,m,1), start=(first.getDay()+6)%7, days=new Date(y,m+1,0).getDate();
-  const prevDays=new Date(y,m,0).getDate();
   let cells="";
   for(let i=0;i<42;i++){
-    const day=i-start+1;let date=new Date(y,m,day);let other=day<1||day>days;
-    const id=iso(date), sch=state.scheduled.find(s=>s.workout_date===id), done=state.sessions.some(s=>s.workout_date===id);
-    cells+=`<button class="cal-day ${other?"other":""} ${id===todayISO()?"today":""} ${done?"completed":""}" data-date="${id}">
-      <div class="cal-number">${date.getDate()}</div>${sch?`<div class="cal-routine">${esc(sch.routines?.name||"Entrenamiento")}</div>`:""}
-      ${done?`<div style="font-size:9px;color:var(--accent);margin-top:7px">● completado</div>`:""}</button>`;
+    const day=i-start+1, date=new Date(y,m,day), other=day<1||day>days;
+    const id=iso(date), sch=getScheduleForDate(id);
+    const done=state.sessions.some(s=>s.workout_date===id);
+    const routine=routineForSchedule(sch);
+    const recurring=sch?.is_recurring && !state.scheduled.some(s=>s.workout_date===id);
+    cells+=`<button class="cal-day ${other?"other":""} ${id===todayISO()?"today":""} ${done?"completed":""} ${sch?"has-workout":""}" data-date="${id}">
+      <div class="cal-top"><span class="cal-number">${date.getDate()}</span>${id===todayISO()?`<span class="today-dot"></span>`:""}</div>
+      ${sch?`<div class="cal-routine ${recurring?"recurring":""}">
+        <span class="cal-routine-dot" style="background:${esc(routine?.color||"var(--accent)")}"></span>
+        <span class="cal-routine-name">${esc(routine?.name||"Entrenament")}</span>
+        ${recurring?`<span class="cal-repeat-icon">↻</span>`:""}
+      </div>`:""}
+      ${done?`<div class="cal-completed">✓ ${currentLang==="ca"?"Completat":"Completado"}</div>`:""}
+    </button>`;
   }
+  const dayLabels=currentLang==="ca"?["DL.","DT.","DC.","DJ.","DV.","DS.","DG."]:["LUN","MAR","MIÉ","JUE","VIE","SÁB","DOM"];
   $("#view-calendar").innerHTML=`
     <div class="calendar-wrap">
       <div class="card calendar-card">
-        <div class="calendar-head"><div><p class="eyebrow">PLANIFICACIÓN</p><h3>${monthName(d)}</h3></div><div class="calendar-actions"><button class="icon-btn" id="cal-prev">‹</button><button class="icon-btn" id="cal-next">›</button><button class="ghost-btn" id="cal-today">Hoy</button></div></div>
-        <div class="calendar-grid">${currentLang==="ca"?["DL.","DT.","DC.","DJ.","DV.","DS.","DG."]:["LUN","MAR","MIÉ","JUE","VIE","SÁB","DOM"].map(x=>`<div class="cal-label">${x}</div>`).join("")}${cells}</div>
+        <div class="calendar-head"><div><p class="eyebrow">${currentLang==="ca"?"PLANIFICACIÓ":"PLANIFICACIÓN"}</p><h3>${monthName(d)}</h3></div><div class="calendar-actions"><button class="icon-btn" id="cal-prev">‹</button><button class="icon-btn" id="cal-next">›</button><button class="ghost-btn" id="cal-today">${currentLang==="ca"?"Avui":"Hoy"}</button></div></div>
+        <div class="calendar-grid">${dayLabels.map(x=>`<div class="cal-label">${x}</div>`).join("")}${cells}</div>
       </div>
-      <aside class="card side-day"><p class="eyebrow">ACCIONES</p><h3>Planifica tu semana</h3><p>Asigna una rutina a un día del calendario. Desde aquí también puedes iniciar una sesión.</p><button class="primary-btn full" id="schedule-btn">+ Programar entrenamiento</button><div style="height:10px"></div><div class="notice">Los entrenamientos programados se pueden cambiar o eliminar desde el detalle del día.</div></aside>
+      <aside class="card side-day"><p class="eyebrow">${currentLang==="ca"?"ACCIONS":"ACCIONES"}</p><h3>${currentLang==="ca"?"Planifica la teva setmana":"Planifica tu semana"}</h3><p>${currentLang==="ca"?"Assigna una rutina a un dia del calendari o repeteix-la cada setmana automàticament.":"Asigna una rutina a un día del calendario o repítela cada semana automáticamente."}</p><button class="primary-btn full" id="schedule-btn">+ ${currentLang==="ca"?"Programar entrenament":"Programar entrenamiento"}</button><div style="height:10px"></div><div class="notice">${currentLang==="ca"?"Els entrenaments recurrents es poden modificar o eliminar només per a un dia concret.":"Los entrenamientos recurrentes se pueden modificar o eliminar solo para un día concreto."}</div></aside>
     </div>`;
   $("#cal-prev").onclick=()=>{state.calendarDate=new Date(y,m-1,1);renderCalendar()};
   $("#cal-next").onclick=()=>{state.calendarDate=new Date(y,m+1,1);renderCalendar()};
@@ -320,16 +378,81 @@ function renderCalendar(){
 }
 
 function openDay(date){
-  const sch=state.scheduled.find(s=>s.workout_date===date), routine=routineForSchedule(sch), done=state.sessions.some(s=>s.workout_date===date);
+  const sch=getScheduleForDate(date), routine=routineForSchedule(sch), done=state.sessions.some(s=>s.workout_date===date);
   const label=new Date(date+"T12:00").toLocaleDateString(currentLang==="ca"?"ca-ES":"es-ES",{weekday:"long",day:"numeric",month:"long"});
+  if(!routine){
+    modal(label,`<div class="empty"><strong>${currentLang==="ca"?"Dia lliure":"Día libre"}</strong>${currentLang==="ca"?"No hi ha cap entrenament programat per a aquest dia.":"No hay ningún entrenamiento programado para este día."}</div>`);
+    return;
+  }
+  const recurring=!!sch.is_recurring;
   modal(label,`
-    ${routine?`<div class="stack"><div><p class="eyebrow">ENTRENAMIENTO</p><h3 style="margin:0;font-family:Manrope">${esc(routine.name)}</h3><p class="muted">${esc(routine.description||"")}</p></div>
-    ${done?`<div class="notice">✓ Esta sesión figura como completada.</div>`:`<button class="primary-btn full" id="day-start">Empezar entrenamiento</button>`}
-    <button class="secondary-btn full" id="day-remove">Eliminar programación</button></div>`
-    :`<div class="empty"><strong>Día libre</strong>No hay ningún entrenamiento programado para este día.</div>`}
+    <div class="stack">
+      <div><p class="eyebrow">${currentLang==="ca"?"ENTRENAMENT":"ENTRENAMIENTO"} ${recurring?"· ↻ "+(currentLang==="ca"?"RECURRENT":"RECURRENTE"):""}</p><h3 style="margin:0;font-family:Manrope">${esc(routine.name)}</h3><p class="muted">${esc(routine.description||"")}</p></div>
+      ${recurring?`<div class="notice">${currentLang==="ca"?"Aquest entrenament prové d'una programació recurrent. Els canvis que facis aquí afectaran només aquest dia.":"Este entrenamiento proviene de una programación recurrente. Los cambios que hagas aquí afectarán solo a este día."}</div>`:""}
+      ${done?`<div class="notice">✓ ${currentLang==="ca"?"Aquesta sessió consta com a completada.":"Esta sesión figura como completada."}</div>`:`<button class="primary-btn full" id="day-start">${currentLang==="ca"?"Començar entrenament":"Empezar entrenamiento"}</button>`}
+      <div class="two-actions">
+        <button class="secondary-btn" id="day-edit">${currentLang==="ca"?"Modificar aquest dia":"Modificar este día"}</button>
+        <button class="danger-btn" id="day-remove">${currentLang==="ca"?"Eliminar aquest dia":"Eliminar este día"}</button>
+      </div>
+    </div>
   `);
-  $("#day-start")?.addEventListener("click",()=>{closeModal();openTraining(routine.id,sch.id)});
-  $("#day-remove")?.addEventListener("click",async()=>{if(!sch)return;const {error}=await db.from("scheduled_workouts").delete().eq("id",sch.id).eq("user_id",state.user.id);if(error)return toast(error.message,"error");closeModal();await loadBaseData();renderAll();toast("Programación eliminada")});
+  $("#day-start")?.addEventListener("click",async()=>{
+    closeModal();
+    if(recurring && !state.scheduled.some(s=>s.workout_date===date)){
+      const {data,error}=await db.from("scheduled_workouts").insert({user_id:state.user.id,routine_id:sch.routine_id,workout_date:date,status:"scheduled",notes:sch.notes,recurrence_id:sch.recurrence_id,is_exception:true}).select().single();
+      if(error){toast(error.message,"error");return}
+      await loadBaseData();
+    }
+    const concrete=state.scheduled.find(s=>s.workout_date===date);
+    openTraining(routine.id,concrete?.id);
+  });
+  $("#day-edit").onclick=()=>openDayEditModal(date,sch,routine);
+  $("#day-remove").onclick=()=>confirmAction(
+    currentLang==="ca"?"Eliminar entrenament?":"¿Eliminar entrenamiento?",
+    recurring
+      ? (currentLang==="ca"?"Això eliminarà l'entrenament només d'aquest dia. La resta de la programació recurrent continuarà igual.":"Esto eliminará el entrenamiento solo de este día. El resto de la programación recurrente continuará igual.")
+      : (currentLang==="ca"?"Aquesta programació s'eliminarà d'aquest dia.":"Esta programación se eliminará de este día."),
+    currentLang==="ca"?"Eliminar":"Eliminar",
+    async()=>{
+      if(recurring){
+        const concrete=state.scheduled.find(s=>s.workout_date===date);
+        if(concrete){
+          const {error}=await db.from("scheduled_workouts").update({status:"cancelled",is_exception:true}).eq("id",concrete.id).eq("user_id",state.user.id);
+          if(error)return toast(error.message,"error");
+        }else{
+          const {error}=await db.from("scheduled_workouts").insert({user_id:state.user.id,routine_id:sch.routine_id,workout_date:date,status:"cancelled",notes:sch.notes,recurrence_id:sch.recurrence_id,is_exception:true});
+          if(error)return toast(error.message,"error");
+        }
+      }else{
+        const {error}=await db.from("scheduled_workouts").delete().eq("id",sch.id).eq("user_id",state.user.id);
+        if(error)return toast(error.message,"error");
+      }
+      closeModal();await loadBaseData();renderAll();toast(currentLang==="ca"?"Entrenament eliminat":"Entrenamiento eliminado");
+    }
+  );
+}
+
+function openDayEditModal(date,sch,routine){
+  modal(currentLang==="ca"?"Modificar aquest dia":"Modificar este día",`
+    <div class="stack">
+      <div class="field"><label>${currentLang==="ca"?"Rutina":"Rutina"}<select id="day-edit-routine">${state.routines.map(r=>`<option value="${r.id}" ${r.id===routine.id?"selected":""}>${esc(r.name)}</option>`).join("")}</select></label></div>
+      <div class="field"><label>${currentLang==="ca"?"Notes":"Notas"}<textarea id="day-edit-notes">${esc(sch.notes||"")}</textarea></label></div>
+      <div class="notice">${sch.is_recurring?(currentLang==="ca"?"Es crearà una excepció i la resta de dies recurrents no canviarà.":"Se creará una excepción y el resto de días recurrentes no cambiará."):"La modificació afecta aquesta programació."}</div>
+    </div>
+  `,`<button class="secondary-btn" id="cancel-day-edit">${currentLang==="ca"?"Cancel·lar":"Cancelar"}</button><button class="primary-btn" id="save-day-edit">${currentLang==="ca"?"Desar":"Guardar"}</button>`);
+  $("#cancel-day-edit").onclick=closeModal;
+  $("#save-day-edit").onclick=async()=>{
+    const payload={user_id:state.user.id,routine_id:$("#day-edit-routine").value,workout_date:date,status:"scheduled",notes:$("#day-edit-notes").value.trim(),recurrence_id:sch.recurrence_id||null,is_exception:!!sch.is_recurring};
+    let error;
+    const concrete=state.scheduled.find(s=>s.workout_date===date);
+    if(concrete){
+      const res=await db.from("scheduled_workouts").update(payload).eq("id",concrete.id).eq("user_id",state.user.id); error=res.error;
+    }else{
+      const res=await db.from("scheduled_workouts").insert(payload); error=res.error;
+    }
+    if(error)return toast(error.message,"error");
+    closeModal();await loadBaseData();renderAll();toast(currentLang==="ca"?"Dia modificat":"Día modificado");
+  };
 }
 
 async function getRoutineExercises(routineId){
@@ -551,26 +674,93 @@ async function openNewExerciseModal(){
   };
 }
 async function deleteRoutine(id){
-  if(!confirm("¿Eliminar esta rutina? Se eliminará también su planificación, pero no tus sesiones históricas."))return;
-  const {error}=await db.from("routines").delete().eq("id",id).eq("user_id",state.user.id);
-  if(error)return toast(error.message,"error");await loadBaseData();renderRoutines();renderDashboard();toast("Rutina eliminada");
+  const confirmed=await confirmAction(
+    currentLang==="ca"?"Eliminar rutina?":"¿Eliminar rutina?",
+    currentLang==="ca"
+      ?"La rutina s'eliminarà de la teva llista. Les sessions històriques no s'eliminaran."
+      :"La rutina se eliminará de tu lista. Las sesiones históricas no se eliminarán.",
+    currentLang==="ca"?"Eliminar rutina":"Eliminar rutina",
+    async()=>{
+      const {error}=await db.from("routines").delete().eq("id",id).eq("user_id",state.user.id);
+      if(error){toast(error.message,"error");return false}
+      await loadBaseData();renderRoutines();renderDashboard();renderCalendar();
+      toast(currentLang==="ca"?"Rutina eliminada":"Rutina eliminada");
+      return true;
+    }
+  );
+  return confirmed;
+}
+
+function confirmAction(title,message,confirmText,onConfirm){
+  return new Promise(resolve=>{
+    modal(title,`
+      <div class="confirm-dialog">
+        <div class="confirm-icon">!</div>
+        <div>
+          <h4>${esc(title)}</h4>
+          <p>${esc(message)}</p>
+        </div>
+      </div>
+    `,`<button class="secondary-btn" id="confirm-cancel">${currentLang==="ca"?"Cancel·lar":"Cancelar"}</button><button class="danger-btn" id="confirm-ok">${esc(confirmText)}</button>`);
+    $("#confirm-cancel").onclick=()=>{closeModal();resolve(false)};
+    $("#confirm-ok").onclick=async()=>{
+      $("#confirm-ok").disabled=true;
+      const result=await onConfirm();
+      closeModal();
+      resolve(result!==false);
+    };
+  });
 }
 
 function openScheduleModal(routineId=null){
   const selected=routineId||state.routines[0]?.id;
-  modal("Programar entrenamiento",`<div class="stack"><div class="field"><label>Rutina<select id="schedule-routine">${state.routines.map(r=>`<option value="${r.id}" ${r.id===selected?"selected":""}>${esc(r.name)}</option>`).join("")}</select></label></div><div class="field"><label>Fecha<input id="schedule-date" type="date" value="${todayISO()}"></label></div><div class="field"><label>Notas<textarea id="schedule-notes" placeholder="Opcional"></textarea></label></div></div>`,`<button class="secondary-btn" id="cancel-schedule">Cancelar</button><button class="primary-btn" id="save-schedule">Programar</button>`);
+  const ca=currentLang==="ca";
+  modal(ca?"Programar entrenament":"Programar entrenamiento",`
+    <div class="stack">
+      <div class="field"><label>${ca?"Rutina":"Rutina"}<select id="schedule-routine">${state.routines.map(r=>`<option value="${r.id}" ${r.id===selected?"selected":""}>${esc(r.name)}</option>`).join("")}</select></label></div>
+      <div class="field"><label>${ca?"Repetició":"Repetición"}<select id="schedule-repeat">
+        <option value="once">${ca?"Una sola vegada":"Una sola vez"}</option>
+        <option value="weekly">${ca?"Cada setmana":"Cada semana"}</option>
+      </select></label></div>
+      <div class="field"><label>${ca?"Data d'inici":"Fecha de inicio"}<input id="schedule-date" type="date" value="${todayISO()}"></label></div>
+      <div id="repeat-options" class="repeat-options hidden">
+        <div class="repeat-title">${ca?"Dies de la setmana":"Días de la semana"}</div>
+        <div class="weekday-picker">
+          ${(ca?["Dl","Dt","Dc","Dj","Dv","Ds","Dg"]:["L","M","X","J","V","S","D"]).map((x,i)=>`<label class="weekday-chip"><input type="checkbox" class="schedule-weekday" value="${i+1}"><span>${x}</span></label>`).join("")}
+        </div>
+        <div class="field"><label>${ca?"Data de finalització":"Fecha de finalización"} <span class="muted">${ca?"(opcional)":"(opcional)"}</span><input id="schedule-end-date" type="date"></label></div>
+        <div class="notice">${ca?"Si deixes la data final buida, la programació es mantindrà indefinidament.":"Si dejas la fecha final vacía, la programación se mantendrá indefinidamente."}</div>
+      </div>
+      <div class="field"><label>${ca?"Notes":"Notas"}<textarea id="schedule-notes" placeholder="${ca?"Opcional":"Opcional"}"></textarea></label></div>
+    </div>
+  `,`<button class="secondary-btn" id="cancel-schedule">${ca?"Cancel·lar":"Cancelar"}</button><button class="primary-btn" id="save-schedule">${ca?"Programar":"Programar"}</button>`);
   $("#cancel-schedule").onclick=closeModal;
+  $("#schedule-repeat").onchange=e=>{
+    $("#repeat-options").classList.toggle("hidden",e.target.value!=="weekly");
+  };
   $("#save-schedule").onclick=async()=>{
-    const payload={user_id:state.user.id,routine_id:$("#schedule-routine").value,workout_date:$("#schedule-date").value,status:"scheduled",notes:$("#schedule-notes").value.trim()};
-    const {error}=await db.from("scheduled_workouts").upsert(payload,{onConflict:"user_id,workout_date"});
-    // If there is no unique constraint, retry with insert.
-    if(error){
-      const res=await db.from("scheduled_workouts").insert(payload);
-      if(res.error)return toast(res.error.message,"error");
+    const routine=$("#schedule-routine").value, date=$("#schedule-date").value, repeat=$("#schedule-repeat").value;
+    if(!date)return toast(ca?"Selecciona una data.":"Selecciona una fecha.","error");
+    if(repeat==="once"){
+      const payload={user_id:state.user.id,routine_id:routine,workout_date:date,status:"scheduled",notes:$("#schedule-notes").value.trim()};
+      const {error}=await db.from("scheduled_workouts").upsert(payload,{onConflict:"user_id,workout_date"});
+      if(error){
+        const res=await db.from("scheduled_workouts").insert(payload);
+        if(res.error)return toast(res.error.message,"error");
+      }
+    }else{
+      const weekdays=$$(".schedule-weekday:checked").map(x=>Number(x.value));
+      if(!weekdays.length)return toast(ca?"Selecciona almenys un dia de la setmana.":"Selecciona al menos un día de la semana.","error");
+      const endDate=$("#schedule-end-date").value||null;
+      if(endDate && endDate<date)return toast(ca?"La data final no pot ser anterior a la inicial.":"La fecha final no puede ser anterior a la inicial.","error");
+      const payload={user_id:state.user.id,routine_id:routine,start_date:date,end_date:endDate,weekdays,notes:$("#schedule-notes").value.trim()};
+      const {error}=await db.from("workout_recurrences").insert(payload);
+      if(error)return toast(error.message,"error");
     }
-    closeModal();await loadBaseData();renderAll();toast("Entrenamiento programado");
+    closeModal();await loadBaseData();renderAll();toast(ca?"Entrenament programat":"Entrenamiento programado");
   };
 }
+
 function openQuickWorkout(){
   if(state.routines.length)openScheduleModal();
   else{toast("Crea primero una rutina.","error");switchView("routines")}
