@@ -51,7 +51,7 @@ const LANG = {
     "Introduce un peso válido.":"Introdueix un pes vàlid.","Pon un nombre a la rutina.":"Posa un nom a la rutina.",
     "Eliminar esta rutina? Se eliminará también su planificación, pero no tus sesiones históricas.":"Eliminar aquesta rutina? També se n'eliminarà la planificació, però no les teves sessions històriques.",
     "Idioma":"Idioma","Català":"Català","Castellano":"Castellà",
-    "ÚLTIMOS REGISTROS":"ÚLTIMS REGISTRES",
+    "ÚLTIMOS REGISTROS":"ÚLTIMS REGISTRES","Nutrición":"Nutrició",
     "today":"avui",
     "restDay":"Dia de descans",
     "trainingReady":"La teva sessió està preparada. Registra cada sèrie i segueix la teva progressió.",
@@ -95,7 +95,7 @@ const LANG = {
     "recentActivity":"Actividad reciente",
     "weightProgress":"Progreso de peso",
     "latestRecords":"Últimos registros",
-    "PROGRESS":"PROGRESO",
+    "PROGRESS":"PROGRESO","Nutrició":"Nutrición",
     "OVERVIEW":"RESUMEN","PLANNING":"PLANIFICACIÓN","PROGRAMMING":"PROGRAMACIÓN","ACCOUNT":"CUENTA"
   }
 };
@@ -220,6 +220,7 @@ async function enterApp(user){
   state.user=user;
   hide($("#auth-view")); show($("#app-view"));
   await loadBaseData();
+  await loadNutritionData?.();
   renderAll();
 }
 
@@ -247,12 +248,14 @@ function switchView(view){
   $(`#view-${view}`).classList.add("active-view");
   const meta={
     dashboard:["OVERVIEW","Inicio"],calendar:["PLANNING","Calendario"],
-    routines:["PROGRAMMING","Rutinas"],progress:["PROGRESS","Progreso"],profile:["ACCOUNT","Mi perfil"]
+    routines:["PROGRAMMING","Rutinas"],progress:["PROGRESS","Progreso"],
+    nutrition:["NUTRITION","Nutrició"],profile:["ACCOUNT","Mi perfil"]
   }[view];
   $("#page-eyebrow").textContent=t(meta[0]);$("#page-title").textContent=t(meta[1]);
   if(view==="calendar") renderCalendar();
   if(view==="routines") renderRoutines();
   if(view==="progress") renderProgress();
+  if(view==="nutrition") { if(typeof loadNutritionData === "function") loadNutritionData().then(()=>renderNutrition?.()); }
   if(view==="profile") renderProfile();
 }
 
@@ -278,7 +281,7 @@ async function loadBaseData(){
 
 function renderAll(){
   $("#today-label").textContent=fmtDate(new Date());
-  renderDashboard();renderCalendar();renderRoutines();renderProgress();renderProfile();
+  renderDashboard();renderCalendar();renderRoutines();renderProgress();renderProfile();renderNutrition?.();
 }
 
 function parseISODate(value){
