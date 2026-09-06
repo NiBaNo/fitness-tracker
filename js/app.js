@@ -222,6 +222,7 @@ async function enterApp(user){
   await loadBaseData();
   await loadNutritionData?.();
   renderAll();
+  await resumeActiveWorkout();
 }
 
 function bindStaticEvents(){
@@ -350,9 +351,19 @@ function sessionStats(){
     return sum+(Number.isFinite(w)&&Number.isFinite(r)?w*r:0);
   },0);
   const completedDays=new Set(state.sessions.map(s=>s.workout_date));
-  let streak=0, cursor=new Date();
-  // A streak counts consecutive calendar days with at least one completed session.
-  while(completedDays.has(iso(cursor))){streak++;cursor.setDate(cursor.getDate()-1);}
+  let streak=0;
+  const cursor=parseISODate(today);
+  // Streak = completed planned workouts. Rest/unplanned days are skipped and do not break it.
+  for(let guard=0;guard<730;guard++){
+    const date=iso(cursor);
+    const planned=getScheduleForDate(date);
+    if(planned){
+      if(completedDays.has(date)) streak++;
+      else if(date===today) { /* today's still-open planned workout does not break the previous streak */ }
+      else break;
+    }
+    cursor.setDate(cursor.getDate()-1);
+  }
   return {weekSessions,monthSessions,weekSets,monthSets,weekVolume:volume(weekSets),monthVolume:volume(monthSets),streak};
 }
 function formatVolume(v){
@@ -561,238 +572,126 @@ async function getRoutineExercises(routineId){
   if(error){toast(error.message,"error");return []}return data||[];
 }
 
-async function openTraining(routineId,scheduledId){
+async function openTraining(routineId,scheduledId=null,restoreDraft=null){
   const routine=state.routines.find(r=>r.id===routineId);
   const items=await getRoutineExercises(routineId);
-  if(!items.length){toast("Añade ejercicios a esta rutina antes de entrenar.","error");return}
+  if(!items.length){toast(currentLang==="ca"?"Afegeix exercicis a aquesta rutina abans d'entrenar.":"Añade ejercicios a esta rutina antes de entrenar.","error");return}
 
-  const previousSessions=state.sessions
-    .filter(s=>s.routine_id===routineId)
-    .sort((a,b)=>b.workout_date.localeCompare(a.workout_date));
+  const draftKey=`fitness-active-workout-${state.user.id}`;
+  let draft=restoreDraft;
+  if(!draft){
+    try{ draft=JSON.parse(localStorage.getItem(draftKey)||"null"); }catch(e){ draft=null; }
+  }
+  if(!draft || draft.routineId!==routineId){
+    draft={
+      routineId, scheduledId:scheduledId||null, workoutDate:todayISO(), startedAt:Date.now(), currentIndex:0,
+      exercises:items.map(it=>({exerciseId:it.exercise_id,sets:Array.from({length:it.target_sets||3},()=>({weight:"",reps:"",completed:false}))}))
+    };
+  }else{
+    draft.scheduledId=scheduledId||draft.scheduledId||null;
+    draft.exercises=items.map((it,i)=>{
+      const old=draft.exercises?.[i];
+      return {exerciseId:it.exercise_id,sets:(old?.sets?.length?old.sets:Array.from({length:it.target_sets||3},()=>({weight:"",reps:"",completed:false}))).map(x=>({weight:x.weight??"",reps:x.reps??"",completed:!!x.completed}))};
+    });
+    draft.currentIndex=Math.min(Math.max(Number(draft.currentIndex)||0,0),items.length-1);
+  }
+  const saveDraft=()=>localStorage.setItem(draftKey,JSON.stringify(draft));
+  const clearDraft=()=>localStorage.removeItem(draftKey);
+  saveDraft();
 
+  const previousSessions=state.sessions.filter(x=>x.routine_id===routineId).sort((a,b)=>b.workout_date.localeCompare(a.workout_date));
   let previousSets=[];
   if(previousSessions[0]){
-    const {data,error}=await db.from("workout_sets")
-      .select("*")
-      .eq("session_id",previousSessions[0].id)
-      .eq("user_id",state.user.id)
-      .order("exercise_id")
-      .order("set_number");
-    if(!error) previousSets=data||[];
+    const {data}=await db.from("workout_sets").select("*").eq("session_id",previousSessions[0].id).eq("user_id",state.user.id).order("set_number");
+    previousSets=data||[];
   }
 
-  const startedAt=Date.now();
-  let timerInterval=null;
-  let restInterval=null;
-
-  const body=`
-    <div class="training-shell">
-      <div class="training-top">
-        <div>
-          <p class="eyebrow">ENTRENAMIENTO EN CURSO</p>
-          <h3 class="training-title">${esc(routine.name)}</h3>
-          <span class="training-date">${new Date().toLocaleDateString(currentLang==="ca"?"ca-ES":"es-ES",{weekday:"long",day:"numeric",month:"long"})}</span>
-        </div>
-        <div class="training-timer-wrap">
-          <span class="training-timer-label">TEMPS</span>
-          <strong id="workout-timer">00:00</strong>
-        </div>
-      </div>
-
-      <div id="rest-timer" class="rest-timer hidden">
-        <div><span>DESCANS</span><strong id="rest-countdown">00:00</strong></div>
-        <button type="button" class="small-btn" id="stop-rest">Aturar</button>
-      </div>
-
-      <div class="training-summary">
-        <span><strong>${items.length}</strong> exercicis</span>
-        <span>·</span>
-        <span id="completed-sets-count"><strong>0</strong> sèries completades</span>
-        ${previousSessions[0]?`<span class="training-last">Última sessió: ${new Date(previousSessions[0].workout_date+"T12:00").toLocaleDateString(currentLang==="ca"?"ca-ES":"es-ES")}</span>`:""}
-      </div>
-
-      <div id="session-form" class="training-exercises">
-        ${items.map((it,idx)=>sessionExerciseHTML(it,idx,previousSets)).join("")}
-      </div>
-    </div>`;
-
-  modal(
-    `${esc(routine.name)}`,
-    body,
-    `<button class="secondary-btn" id="cancel-session">Cancel·lar</button>
-     <button class="primary-btn" id="save-session">Finalitzar entrenament</button>`
-  );
-
-  timerInterval=setInterval(()=>{
-    const elapsed=Math.floor((Date.now()-startedAt)/1000);
-    const min=String(Math.floor(elapsed/60)).padStart(2,"0");
-    const sec=String(elapsed%60).padStart(2,"0");
-    $("#workout-timer").textContent=`${min}:${sec}`;
-  },1000);
-
-  const cleanup=()=>{
-    clearInterval(timerInterval);
-    clearInterval(restInterval);
-  };
-
-  $("#cancel-session").onclick=()=>{
-    cleanup();
-    closeModal();
-  };
-
-  function updateCompletedCount(){
-    const count=$$(".set-complete.is-complete").length;
-    const el=$("#completed-sets-count");
-    if(el) el.innerHTML=`<strong>${count}</strong> ${currentLang==="ca"?"sèries completades":"series completadas"}`;
-  }
+  let timerInterval=null, restInterval=null, restEndAt=0;
+  const cleanup=()=>{clearInterval(timerInterval);clearInterval(restInterval);timerInterval=null;restInterval=null};
+  const beep=()=>{try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const c=new C(),o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.value=880;g.gain.value=.08;o.connect(g);g.connect(c.destination);o.start();setTimeout(()=>{o.stop();c.close()},180)}catch(e){}};
 
   function startRest(seconds){
-    clearInterval(restInterval);
-    const box=$("#rest-timer"), countdown=$("#rest-countdown");
-    if(!box||!countdown)return;
-    let remaining=Math.max(1,Number(seconds)||60);
-    box.classList.remove("hidden");
-    const paint=()=>{
-      const m=String(Math.floor(remaining/60)).padStart(2,"0");
-      const s=String(remaining%60).padStart(2,"0");
-      countdown.textContent=`${m}:${s}`;
+    clearInterval(restInterval); restEndAt=Date.now()+Math.max(1,Number(seconds)||60)*1000;
+    const tick=()=>{
+      const box=$("#rest-timer"),out=$("#rest-countdown"); if(!box||!out)return;
+      const left=Math.max(0,Math.ceil((restEndAt-Date.now())/1000));
+      out.textContent=`${String(Math.floor(left/60)).padStart(2,"0")}:${String(left%60).padStart(2,"0")}`;
+      box.classList.toggle("hidden",left<=0);
+      if(left<=0){clearInterval(restInterval);restInterval=null;box.classList.add("finished");beep();toast(currentLang==="ca"?"Descans acabat":"Descanso terminado");setTimeout(()=>box.classList.add("hidden"),1800)}
     };
-    paint();
-    restInterval=setInterval(()=>{
-      remaining--;
-      paint();
-      if(remaining<=0){
-        clearInterval(restInterval);
-        box.classList.add("finished");
-        countdown.textContent="00:00";
-        toast(currentLang==="ca"?"Descans acabat":"Descanso terminado");
-        setTimeout(()=>box.classList.add("hidden"),2200);
-      }
-    },1000);
+    $("#rest-timer")?.classList.remove("finished","hidden"); tick(); restInterval=setInterval(tick,250);
   }
 
-  $$(".set-complete").forEach(btn=>{
-    btn.onclick=()=>{
-      const row=btn.closest(".set-grid");
-      btn.classList.toggle("is-complete");
-      btn.textContent=btn.classList.contains("is-complete")?"✓":"○";
-      if(btn.classList.contains("is-complete")){
-        row.classList.add("completed-set");
-        const exercise=row.closest(".session-exercise");
-        const rest=parseInt(exercise.dataset.rest)||60;
-        startRest(rest);
-        const next=row.nextElementSibling?.querySelector(".set-weight");
-        if(next) setTimeout(()=>next.focus(),80);
-      }else{
-        row.classList.remove("completed-set");
-      }
-      updateCompletedCount();
-    };
-  });
-
-  $$(".add-set").forEach(btn=>btn.onclick=()=>{
-    const box=btn.closest(".session-exercise");
-    const sets=$(".sets",box);
-    const n=$$(".set-grid",sets).length;
-    sets.insertAdjacentHTML("beforeend",setRow(n));
-    const row=sets.lastElementChild;
-    bindSetRow(row);
-    $(".set-weight",row)?.focus();
-  });
-
-  $$(".set-grid").forEach(bindSetRow);
-
-  function bindSetRow(row){
-    $(".remove-set",row).onclick=()=>{
-      row.remove();
-      renumberSets(row.closest(".session-exercise"));
-      updateCompletedCount();
-    };
-    $$(".set-weight,.set-reps",row).forEach(input=>{
-      input.addEventListener("keydown",e=>{
-        if(e.key==="Enter"){
-          e.preventDefault();
-          const next=e.target.closest(".set-grid")?.nextElementSibling?.querySelector(".set-weight");
-          if(next) next.focus();
-        }
+  function renderStep(){
+    const idx=Math.min(draft.currentIndex,items.length-1), it=items[idx], data=draft.exercises[idx];
+    const prev=previousSets.filter(x=>x.exercise_id===it.exercise_id);
+    const previousText=prev.length?prev.map(x=>`${x.weight!=null?x.weight+" kg":"BW"} × ${x.reps??"—"}`).join(" · "):(currentLang==="ca"?"Sense registre anterior":"Sin registro anterior");
+    const completedSets=data.sets.filter(x=>x.completed).length;
+    const rows=data.sets.map((set,i)=>`<div class="set-grid ${set.completed?"completed-set":""}" data-set-index="${i}"><span class="set-number">${i+1}</span><input class="set-weight" type="number" step="0.5" min="0" inputmode="decimal" placeholder="kg" value="${esc(set.weight)}"><input class="set-reps" type="number" min="0" inputmode="numeric" placeholder="reps" value="${esc(set.reps)}"><button type="button" class="set-complete ${set.completed?"is-complete":""}">${set.completed?"✓":"○"}</button></div>`).join("");
+    const body=`<div class="training-fullscreen">
+      <div class="training-sticky-top"><div><span class="training-step">${idx+1} / ${items.length}</span><h3 class="training-title">${esc(it.exercises.name)}</h3><p>${currentLang==="ca"?"Objectiu":"Objetivo"}: ${it.target_reps_min||"—"}–${it.target_reps_max||"—"} reps · ${it.rest_seconds||60}s ${currentLang==="ca"?"descans":"descanso"}</p></div><div class="training-timer-wrap"><span>TEMPS</span><strong id="workout-timer">00:00</strong></div></div>
+      <div id="rest-timer" class="rest-timer hidden"><div><span>${currentLang==="ca"?"DESCANS":"DESCANSO"}</span><strong id="rest-countdown">00:00</strong></div><button type="button" class="small-btn" id="stop-rest">${currentLang==="ca"?"Aturar":"Parar"}</button></div>
+      <div class="training-progress"><i style="width:${((idx)/items.length)*100}%"></i></div>
+      <div class="training-previous"><span>${currentLang==="ca"?"ÚLTIMA SESSIÓ":"ÚLTIMA SESIÓN"}</span><strong>${esc(previousText)}</strong></div>
+      <div class="training-set-list"><div class="set-header"><span>#</span><span>KG</span><span>REPS</span><span></span></div>${rows}</div>
+      <button type="button" class="ghost-btn full" id="training-add-set">+ ${currentLang==="ca"?"Afegir sèrie":"Añadir serie"}</button>
+      <div class="training-bottom-actions"><button type="button" class="secondary-btn" id="training-close">${currentLang==="ca"?"Tancar":"Cerrar"}</button><button type="button" class="primary-btn" id="training-next">${idx===items.length-1?(currentLang==="ca"?"Finalitzar entrenament":"Finalizar entrenamiento"):(currentLang==="ca"?"Següent exercici":"Siguiente ejercicio")} →</button></div>
+    </div>`;
+    modal(esc(routine.name),body);
+    $("#modal-close")?.addEventListener("click",()=>{cleanup();saveDraft();closeModal()});
+    $("#training-close")?.addEventListener("click",()=>{cleanup();saveDraft();closeModal()});
+    $("#stop-rest")?.addEventListener("click",()=>{clearInterval(restInterval);restInterval=null;$("#rest-timer")?.classList.add("hidden")});
+    $("#training-add-set")?.addEventListener("click",()=>{data.sets.push({weight:"",reps:"",completed:false});saveDraft();renderStep()});
+    $$(".set-grid").forEach(row=>{
+      const i=Number(row.dataset.setIndex);
+      $(".set-weight",row)?.addEventListener("input",e=>{data.sets[i].weight=e.target.value;saveDraft()});
+      $(".set-reps",row)?.addEventListener("input",e=>{data.sets[i].reps=e.target.value;saveDraft()});
+      $(".set-complete",row)?.addEventListener("click",()=>{
+        data.sets[i].completed=!data.sets[i].completed;saveDraft();
+        if(data.sets[i].completed) startRest(it.rest_seconds||60);
+        renderStep();
       });
     });
-  }
-
-  function renumberSets(exerciseBox){
-    $$(".set-grid",exerciseBox).forEach((row,i)=>{
-      const n=row.querySelector(".set-number");
-      if(n)n.textContent=i+1;
+    $("#training-next")?.addEventListener("click",async()=>{
+      if(data.sets.some(x=>!x.completed)){
+        toast(currentLang==="ca"?"Completa totes les sèries abans de continuar.":"Completa todas las series antes de continuar.","error");return;
+      }
+      if(idx<items.length-1){draft.currentIndex=idx+1;saveDraft();renderStep();}
+      else await finishWorkout();
     });
+    const elapsed=Math.floor((Date.now()-draft.startedAt)/1000);
+    $("#workout-timer").textContent=`${String(Math.floor(elapsed/60)).padStart(2,"0")}:${String(elapsed%60).padStart(2,"0")}`;
+    timerInterval=setInterval(()=>{const el=$("#workout-timer");if(!el)return;const e=Math.floor((Date.now()-draft.startedAt)/1000);el.textContent=`${String(Math.floor(e/60)).padStart(2,"0")}:${String(e%60).padStart(2,"0")}`},1000);
+    setTimeout(()=>$(".set-weight:not([value=''])")?.focus(),60);
   }
 
-  $("#stop-rest").onclick=()=>{
-    clearInterval(restInterval);
-    $("#rest-timer")?.classList.add("hidden");
-  };
-
-  $("#save-session").onclick=async()=>{
-    const btn=$("#save-session");
-    btn.disabled=true;
-
-    const {data:session,error}=await db.from("workout_sessions").insert({
-      user_id:state.user.id,
-      routine_id:routineId,
-      scheduled_workout_id:scheduledId||null,
-      workout_date:todayISO(),
-      started_at:new Date(startedAt).toISOString(),
-      completed_at:new Date().toISOString()
-    }).select().single();
-
-    if(error){
-      toast(error.message,"error");
-      btn.disabled=false;
-      return;
-    }
-
+  async function finishWorkout(){
+    const {data:session,error}=await db.from("workout_sessions").insert({user_id:state.user.id,routine_id:routineId,scheduled_workout_id:draft.scheduledId||null,workout_date:draft.workoutDate||todayISO(),started_at:new Date(draft.startedAt).toISOString(),completed_at:new Date().toISOString()}).select().single();
+    if(error){toast(error.message,"error");return}
     const rows=[];
-    $$(".session-exercise").forEach(box=>{
-      const exerciseId=box.dataset.exerciseId;
-      $$(".set-grid",box).forEach((row,i)=>{
-        const weight=parseFloat($(".set-weight",row)?.value);
-        const reps=parseInt($(".set-reps",row)?.value);
-        if(Number.isFinite(weight)||Number.isFinite(reps)){
-          rows.push({
-            user_id:state.user.id,
-            session_id:session.id,
-            exercise_id:exerciseId,
-            set_number:i+1,
-            weight:Number.isFinite(weight)?weight:null,
-            reps:Number.isFinite(reps)?reps:null
-          });
-        }
-      });
-    });
+    draft.exercises.forEach(ex=>ex.sets.forEach((set,i)=>{
+      const w=parseFloat(set.weight),r=parseInt(set.reps);
+      if(Number.isFinite(w)||Number.isFinite(r)) rows.push({user_id:state.user.id,session_id:session.id,exercise_id:ex.exerciseId,set_number:i+1,weight:Number.isFinite(w)?w:null,reps:Number.isFinite(r)?r:null});
+    }));
+    if(rows.length){const {error:e}=await db.from("workout_sets").insert(rows);if(e){await db.from("workout_sessions").delete().eq("id",session.id).eq("user_id",state.user.id);toast(e.message,"error");return}}
+    if(draft.scheduledId) await db.from("scheduled_workouts").update({status:"completed"}).eq("id",draft.scheduledId).eq("user_id",state.user.id);
+    clearDraft();cleanup();closeModal();await loadBaseData();renderAll();toast(currentLang==="ca"?"Entrenament desat":"Entrenamiento guardado");
+  }
+  renderStep();
+}
 
-    if(rows.length){
-      const {error:e}=await db.from("workout_sets").insert(rows);
-      if(e){
-        // Avoid leaving an empty session behind if its sets failed.
-        await db.from("workout_sessions").delete().eq("id",session.id).eq("user_id",state.user.id);
-        toast(e.message,"error");
-        btn.disabled=false;
-        return;
-      }
-    }
-
-    if(scheduledId){
-      await db.from("scheduled_workouts")
-        .update({status:"completed"})
-        .eq("id",scheduledId)
-        .eq("user_id",state.user.id);
-    }
-
-    cleanup();
-    closeModal();
-    await loadBaseData();
-    renderAll();
-    toast(currentLang==="ca"?"Entrenament desat":"Entrenamiento guardado");
-  };
+async function resumeActiveWorkout(){
+  if(!state.user)return;
+  const key=`fitness-active-workout-${state.user.id}`;
+  try{
+    const draft=JSON.parse(localStorage.getItem(key)||"null");
+    if(!draft)return;
+    const routine=state.routines.find(r=>r.id===draft.routineId);
+    if(!routine){localStorage.removeItem(key);return}
+    modal(currentLang==="ca"?"Entrenament en curs":"Entrenamiento en curso",`<div class="notice"><strong>${esc(routine.name)}</strong><p>${currentLang==="ca"?"Hi ha una sessió sense finalitzar. Pots reprendre-la on ho vas deixar.":"Hay una sesión sin finalizar. Puedes retomarla donde la dejaste."}</p></div>`, `<button class="secondary-btn" id="resume-discard">${currentLang==="ca"?"Descartar":"Descartar"}</button><button class="primary-btn" id="resume-continue">${currentLang==="ca"?"Reprendre":"Reanudar"}</button>`);
+    $("#resume-discard")?.addEventListener("click",()=>{localStorage.removeItem(key);closeModal()});
+    $("#resume-continue")?.addEventListener("click",()=>{closeModal();openTraining(draft.routineId,draft.scheduledId,draft)});
+  }catch(e){localStorage.removeItem(key)}
 }
 
 function sessionExerciseHTML(it,idx,previous){
@@ -1253,40 +1152,58 @@ function renderExerciseProgress(){
     </div>`;
 }
 
+function bodyMetricValue(m,metric){
+  const map={weight:[m.weight_kg,"kg"],waist:[m.waist_cm,"cm"],chest:[m.chest_cm,"cm"],arm:[m.arm_cm,"cm"],thigh:[m.thigh_cm,"cm"]};
+  return map[metric]||[null,""];
+}
+function bodyMetricChart(metric){
+  const data=state.measurements.filter(m=>bodyMetricValue(m,metric)[0]!=null).slice(-14);
+  const labels={weight:"Pes",waist:"Cintura",chest:"Pecho",arm:"Braç",thigh:"Muslo"};
+  if(!data.length)return `<div class="empty">${currentLang==="ca"?"No hi ha dades per a aquesta mesura.":"No hay datos para esta medida."}</div>`;
+  const vals=data.map(m=>Number(bodyMetricValue(m,metric)[0])), min=Math.min(...vals),max=Math.max(...vals),range=max-min||1;
+  const points=data.map((m,i)=>{const x=data.length===1?50:(i/(data.length-1))*100;const y=88-((Number(bodyMetricValue(m,metric)[0])-min)/range)*70;return `${x},${y}`}).join(" ");
+  return `<div class="body-chart-wrap"><div class="body-chart-value"><strong>${labels[metric]}</strong><span>${nutritionNumSafe(vals.at(-1),1)} ${bodyMetricValue(data.at(-1),metric)[1]}</span></div><svg class="body-line-chart" viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="${points}" fill="none" stroke="var(--accent)" stroke-width="2.2" vector-effect="non-scaling-stroke"/><circle cx="${data.length===1?50:100}" cy="${data.length===1?88:88-((vals.at(-1)-min)/range)*70}" r="2.6" fill="var(--accent)"/></svg><div class="chart-axis"><span>${nutritionNumSafe(vals[0],1)} ${bodyMetricValue(data[0],metric)[1]}</span><span>${nutritionNumSafe(vals.at(-1),1)} ${bodyMetricValue(data.at(-1),metric)[1]}</span></div></div>`;
+}
+function nutritionNumSafe(v,d=0){const n=Number(v);return Number.isFinite(n)?n.toLocaleString(locale(),{maximumFractionDigits:d}):"0"}
+function openMeasurementDetail(id){
+  const m=state.measurements.find(x=>x.id===id); if(!m)return;
+  modal(currentLang==="ca"?"Mesures del dia":"Medidas del día",`<div class="measurement-detail"><div><span>Data</span><strong>${new Date(m.measurement_date+"T12:00").toLocaleDateString(locale(),{weekday:"long",day:"numeric",month:"long",year:"numeric"})}</strong></div><div><span>${currentLang==="ca"?"Pes":"Peso"}</span><strong>${m.weight_kg??"—"} kg</strong></div><div><span>${currentLang==="ca"?"Cintura":"Cintura"}</span><strong>${m.waist_cm??"—"} cm</strong></div><div><span>${currentLang==="ca"?"Pecho":"Pecho"}</span><strong>${m.chest_cm??"—"} cm</strong></div><div><span>${currentLang==="ca"?"Braç":"Brazo"}</span><strong>${m.arm_cm??"—"} cm</strong></div><div><span>${currentLang==="ca"?"Muslo":"Muslo"}</span><strong>${m.thigh_cm??"—"} cm</strong></div></div>`);
+}
 function renderProgress(){
   const latest=state.measurements[state.measurements.length-1], first=state.measurements[0];
   const diff=latest&&first?Number(latest.weight_kg)-Number(first.weight_kg):0;
+  const metric=state.progressMetric||"weight";
+  const labels=currentLang==="ca"?{weight:"Pes",waist:"Cintura",chest:"Pecho",arm:"Braç",thigh:"Muslo"}:{weight:"Peso",waist:"Cintura",chest:"Pecho",arm:"Brazo",thigh:"Muslo"};
+  const history=[...state.measurements].reverse().slice(0,20);
   $("#view-progress").innerHTML=`
-    <div class="metric-grid">
-      <div class="metric"><span>${currentLang==="ca"?"PES ACTUAL":"PESO ACTUAL"}</span><strong>${latest?.weight_kg??"—"} ${latest?"kg":""}</strong></div>
-      <div class="metric"><span>${currentLang==="ca"?"CANVI TOTAL":"CAMBIO TOTAL"}</span><strong>${first&&latest?`${diff>0?"+":""}${diff.toFixed(1)} kg`:"—"}</strong></div>
-      <div class="metric"><span>${currentLang==="ca"?"SESSIONS":"SESIONES"}</span><strong>${state.sessions.length}</strong></div>
-    </div>
-    <div class="two-col" style="margin-top:18px">
-      <div class="card"><div class="card-title"><h3>${currentLang==="ca"?"Pes corporal":"Peso corporal"}</h3><button class="secondary-btn" id="progress-add-weight">+ ${currentLang==="ca"?"Afegir":"Añadir"}</button></div>${weightHistoryChart()}</div>
-      <div class="card"><div class="card-title"><h3>${currentLang==="ca"?"Historial":"Historial"}</h3><span class="muted">${state.measurements.length} ${currentLang==="ca"?"registres":"registros"}</span></div><div class="measure-list">${[...state.measurements].reverse().slice(0,12).map(m=>`<div class="measure-row"><span>${new Date(m.measurement_date+"T12:00").toLocaleDateString(locale())}</span><strong>${m.weight_kg} kg</strong></div>`).join("")||`<div class="empty">${currentLang==="ca"?"Encara no hi ha mesures.":"Aún no hay mediciones."}</div>`}</div></div>
-    </div>
-    <div style="margin-top:18px">${renderExerciseProgress()}</div>`;
-  $("#progress-add-weight").onclick=openMeasurementModal;
-  $("#progress-exercise-select")?.addEventListener("change",e=>{
-    state.progressExerciseId=e.target.value;
-    renderProgress();
-  });
+    <div class="metric-grid"><div class="metric"><span>${currentLang==="ca"?"PES ACTUAL":"PESO ACTUAL"}</span><strong>${latest?.weight_kg??"—"} ${latest?"kg":""}</strong></div><div class="metric"><span>${currentLang==="ca"?"CANVI TOTAL":"CAMBIO TOTAL"}</span><strong>${first&&latest?`${diff>0?"+":""}${diff.toFixed(1)} kg`:"—"}</strong></div><div class="metric"><span>${currentLang==="ca"?"SESSIONS":"SESIONES"}</span><strong>${state.sessions.length}</strong></div></div>
+    <div class="card progress-body-card" style="margin-top:18px"><div class="card-title"><div><p class="eyebrow">${currentLang==="ca"?"MESURES CORPORALS":"MEDIDAS CORPORALES"}</p><h3>${currentLang==="ca"?"Evolució":"Evolución"}</h3></div><button class="secondary-btn" id="progress-add-weight">+ ${currentLang==="ca"?"Afegir":"Añadir"}</button></div><div class="metric-switcher">${Object.keys(labels).map(k=>`<button class="${metric===k?"active":""}" data-body-metric="${k}">${labels[k]}</button>`).join("")}</div>${bodyMetricChart(metric)}</div>
+    <div class="card" style="margin-top:18px"><div class="card-title"><div><p class="eyebrow">${currentLang==="ca"?"HISTORIAL":"HISTORIAL"}</p><h3>${currentLang==="ca"?"Mesures":"Medidas"}</h3></div><span class="muted">${history.length}</span></div><div class="measure-list">${history.map(m=>`<button type="button" class="measure-row measure-row-button" data-measure-id="${esc(m.id)}"><span>${new Date(m.measurement_date+"T12:00").toLocaleDateString(locale())}</span><strong>${m.weight_kg} kg · ${m.waist_cm??"—"} cm</strong><span>›</span></button>`).join("")||`<div class="empty">${currentLang==="ca"?"Encara no hi ha mesures.":"Aún no hay mediciones."}</div>`}</div></div>
+    <div style="margin-top:18px">${renderExerciseProgress()}</div>
+    ${typeof renderNutritionCaloriesProgress==="function"?`<div style="margin-top:18px">${renderNutritionCaloriesProgress()}</div>`:""}`;
+  $("#progress-add-weight")?.addEventListener("click",openMeasurementModal);
+  $$('[data-body-metric]').forEach(b=>b.addEventListener("click",()=>{state.progressMetric=b.dataset.bodyMetric;renderProgress()}));
+  $$("[data-measure-id]").forEach(b=>b.addEventListener("click",()=>openMeasurementDetail(b.dataset.measureId)));
+  $("#progress-exercise-select")?.addEventListener("change",e=>{state.progressExerciseId=e.target.value;renderProgress()});
+  if(typeof bindNutritionCaloriesProgress==="function")bindNutritionCaloriesProgress();
 }
-function weightHistoryChart(){
-  const data=state.measurements.slice(-14);if(!data.length)return `<div class="empty"><strong>Tu gráfico aparecerá aquí</strong>Registra peso desde el botón de arriba.</div>`;
-  const vals=data.map(x=>Number(x.weight_kg)), min=Math.min(...vals),max=Math.max(...vals),range=max-min||1;
-  return `<div class="progress-chart" style="height:260px">${data.map(x=>{const h=20+((Number(x.weight_kg)-min)/range)*75;return `<div class="chart-bar" style="height:${h}%" title="${x.weight_kg} kg"></div>`}).join("")}</div><div class="chart-axis"><span>${data[0].weight_kg} kg</span><span>${data[data.length-1].weight_kg} kg</span></div>`;
-}
+
 function openMeasurementModal(){
-  modal("Registrar peso",`<div class="form-grid"><div class="field"><label>Peso (kg)<input id="m-weight" type="number" step="0.1" min="0" value="${state.measurements.at(-1)?.weight_kg||""}" autofocus></label></div><div class="field"><label>Fecha<input id="m-date" type="date" value="${todayISO()}"></label></div><div class="field"><label>Cintura (cm)<input id="m-waist" type="number" step="0.1"></label></div><div class="field"><label>Pecho (cm)<input id="m-chest" type="number" step="0.1"></label></div><div class="field"><label>Brazo (cm)<input id="m-arm" type="number" step="0.1"></label></div><div class="field"><label>Muslo (cm)<input id="m-thigh" type="number" step="0.1"></label></div></div>`,`<button class="secondary-btn" id="cancel-measure">Cancelar</button><button class="primary-btn" id="save-measure">Guardar</button>`);
-  $("#cancel-measure").onclick=closeModal;
-  $("#save-measure").onclick=async()=>{
-    const w=parseFloat($("#m-weight").value);if(!Number.isFinite(w))return toast("Introduce un peso válido.","error");
+  modal(currentLang==="ca"?"Registrar pes":"Registrar peso",`<div class="form-grid">
+    <div class="field"><label>${currentLang==="ca"?"Pes (kg)":"Peso (kg)"}<input id="m-weight" type="number" step="0.1" min="0" value="${state.measurements.at(-1)?.weight_kg||""}" autofocus></label></div>
+    <div class="field"><label>${currentLang==="ca"?"Data":"Fecha"}<input id="m-date" type="date" value="${todayISO()}"></label></div>
+    <div class="field"><label>Cintura (cm)<input id="m-waist" type="number" step="0.1"></label></div>
+    <div class="field"><label>Pecho (cm)<input id="m-chest" type="number" step="0.1"></label></div>
+    <div class="field"><label>${currentLang==="ca"?"Braç (cm)":"Brazo (cm)"}<input id="m-arm" type="number" step="0.1"></label></div>
+    <div class="field"><label>${currentLang==="ca"?"Muslo (cm)":"Muslo (cm)"}<input id="m-thigh" type="number" step="0.1"></label></div>
+  </div>`,`<button class="secondary-btn" id="cancel-measure">${currentLang==="ca"?"Cancel·lar":"Cancelar"}</button><button class="primary-btn" id="save-measure">${currentLang==="ca"?"Desar":"Guardar"}</button>`);
+  $("#cancel-measure")?.addEventListener("click",closeModal);
+  $("#save-measure")?.addEventListener("click",async()=>{
+    const w=parseFloat($("#m-weight").value);if(!Number.isFinite(w))return toast(currentLang==="ca"?"Introdueix un pes vàlid.":"Introduce un peso válido.","error");
     const payload={user_id:state.user.id,measurement_date:$("#m-date").value,weight_kg:w,waist_cm:parseFloat($("#m-waist").value)||null,chest_cm:parseFloat($("#m-chest").value)||null,arm_cm:parseFloat($("#m-arm").value)||null,thigh_cm:parseFloat($("#m-thigh").value)||null};
     const {error}=await db.from("body_measurements").insert(payload);if(error)return toast(error.message,"error");
-    closeModal();await loadBaseData();renderAll();toast("Medición guardada");
-  };
+    closeModal();await loadBaseData();renderAll();toast(currentLang==="ca"?"Mesura desada":"Medición guardada");
+  });
 }
 
 function renderProfile(){

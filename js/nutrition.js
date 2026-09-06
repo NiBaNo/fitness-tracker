@@ -48,7 +48,7 @@ function nt(key){
     confirmFoodDelete:"Eliminar aquest aliment del teu catàleg?",
     noNutritionData:"Aquest producte no té prou informació nutricional.",
     kcal:"kcal", unit:"unitat", searchOrScan:"Busca, escaneja o tria un aliment.",
-    addManualProduct:"Crear aliment manualment", source:"Font",
+    addManualProduct:"Crear aliment manualment", addMeal:"Afegir àpat", manualMealTitle:"Àpat manual", source:"Font",
     back:"Enrere", productSaved:"Producte afegit al teu catàleg",
     scannerPermission:"Permet l'accés a la càmera per escanejar el codi.",
     weight:"Pes", carbsShort:"HC", fatShort:"Greixos"
@@ -80,7 +80,7 @@ function nt(key){
     confirmFoodDelete:"¿Eliminar este alimento de tu catálogo?",
     noNutritionData:"Este producto no tiene suficiente información nutricional.",
     kcal:"kcal", unit:"unidad", searchOrScan:"Busca, escanea o elige un alimento.",
-    addManualProduct:"Crear alimento manualmente", source:"Fuente",
+    addManualProduct:"Crear alimento manualmente", addMeal:"Añadir comida", manualMealTitle:"Comida manual", source:"Fuente",
     back:"Atrás", productSaved:"Producto añadido a tu catálogo",
     scannerPermission:"Permite el acceso a la cámara para escanear el código.",
     weight:"Peso", carbsShort:"HC", fatShort:"Grasas"
@@ -98,21 +98,17 @@ function nutritionNum(v, decimals=0){
 }
 
 function nutritionKcal(entry){
-  return Number(entry.grams||0) * Number(entry.nutrition_foods?.kcal_100g||0) / 100;
+  if(entry.food_id==null && entry.custom_kcal!=null) return Number(entry.custom_kcal||0)*Number(entry.quantity||1);
+  return Number(entry.grams||0)*Number(entry.nutrition_foods?.kcal_100g||0)/100;
 }
 function nutritionMacros(entries){
   return entries.reduce((a,e)=>{
-    const f=e.nutrition_foods||{};
-    const factor=Number(e.grams||0)/100;
-    a.kcal += Number(f.kcal_100g||0)*factor;
-    a.protein += Number(f.protein_100g||0)*factor;
-    a.carbs += Number(f.carbs_100g||0)*factor;
-    a.fat += Number(f.fat_100g||0)*factor;
-    a.fiber += Number(f.fiber_100g||0)*factor;
-    a.sugar += Number(f.sugar_100g||0)*factor;
-    a.salt += Number(f.salt_100g||0)*factor;
-    a.saturated += Number(f.saturated_fat_100g||0)*factor;
-    return a;
+    if(e.food_id==null && e.custom_kcal!=null){
+      const q=Number(e.quantity||1);
+      a.kcal+=Number(e.custom_kcal||0)*q;a.protein+=Number(e.custom_protein||0)*q;a.carbs+=Number(e.custom_carbs||0)*q;a.fat+=Number(e.custom_fat||0)*q;a.fiber+=Number(e.custom_fiber||0)*q;a.sugar+=Number(e.custom_sugar||0)*q;a.salt+=Number(e.custom_salt||0)*q;a.saturated+=Number(e.custom_saturated||0)*q;return a;
+    }
+    const f=e.nutrition_foods||{},factor=Number(e.grams||0)/100;
+    a.kcal+=Number(f.kcal_100g||0)*factor;a.protein+=Number(f.protein_100g||0)*factor;a.carbs+=Number(f.carbs_100g||0)*factor;a.fat+=Number(f.fat_100g||0)*factor;a.fiber+=Number(f.fiber_100g||0)*factor;a.sugar+=Number(f.sugar_100g||0)*factor;a.salt+=Number(f.salt_100g||0)*factor;a.saturated+=Number(f.saturated_fat_100g||0)*factor;return a;
   },{kcal:0,protein:0,carbs:0,fat:0,fiber:0,sugar:0,salt:0,saturated:0});
 }
 
@@ -204,13 +200,15 @@ async function nutritionChangeDate(delta){
 }
 
 function nutritionEntryRow(e){
-  const f=e.nutrition_foods||{};
+  const f=e.nutrition_foods||{}, isCustom=e.food_id==null && e.custom_kcal!=null;
   const kcal=nutritionKcal(e);
-  const qty=e.unit==="unit" ? `${nutritionNum(e.quantity,2)} ${Number(e.quantity)===1?nt("unit"):nt("units")}` : `${nutritionNum(e.quantity,2)} ${e.unit}`;
+  const qty=isCustom?"":(e.unit==="unit"?`${nutritionNum(e.quantity,2)} ${Number(e.quantity)===1?nt("unit"):nt("units")}`:`${nutritionNum(e.quantity,2)} ${e.unit}`);
+  const protein=isCustom?Number(e.custom_protein||0):Number(f.protein_100g||0)*Number(e.grams||0)/100;
+  const carbs=isCustom?Number(e.custom_carbs||0):Number(f.carbs_100g||0)*Number(e.grams||0)/100;
   return `<div class="nutrition-entry" data-id="${esc(e.id)}">
     <div class="nutrition-entry-icon">${f.image_url?`<img src="${esc(f.image_url)}" alt="">`:"🍽"}</div>
-    <div class="nutrition-entry-main"><strong>${esc(f.name||"Aliment")}</strong><small>${qty} · ${nutritionNum(kcal)} ${nt("kcal")}</small></div>
-    <div class="nutrition-entry-macros"><span>${nutritionNum(Number(f.protein_100g||0)*Number(e.grams)/100,1)}g P</span><span>${nutritionNum(Number(f.carbs_100g||0)*Number(e.grams)/100,1)}g HC</span></div>
+    <div class="nutrition-entry-main"><strong>${esc(isCustom?e.custom_name:(f.name||"Aliment"))}</strong><small>${qty}${qty?" · ":""}${nutritionNum(kcal)} ${nt("kcal")}</small></div>
+    <div class="nutrition-entry-macros"><span>${nutritionNum(protein,1)}g P</span><span>${nutritionNum(carbs,1)}g HC</span></div>
     <button class="icon-btn nutrition-entry-edit" aria-label="${nt("edit")}">✎</button>
     <button class="icon-btn danger-icon nutrition-entry-delete" aria-label="${nt("delete")}">×</button>
   </div>`;
@@ -228,7 +226,7 @@ function openNutritionFoodPicker(mealType){
       <div class="nutrition-picker-section"><span>${nt("recentFoods")}</span><div id="nutrition-recent-list" class="nutrition-food-list"></div></div>
       <div class="nutrition-picker-section"><span>${nt("myFoods")}</span><div id="nutrition-personal-list" class="nutrition-food-list"></div></div>
       <div class="nutrition-picker-section"><span>${nt("genericFoods")}</span><div id="nutrition-generic-list" class="nutrition-food-list"></div></div>
-      <button type="button" class="ghost-btn full" id="nutrition-create">${nt("addManualProduct")}</button>
+      <button type="button" class="ghost-btn full" id="nutrition-create">${nt("addManualProduct")}</button><button type="button" class="secondary-btn full" id="nutrition-quick-meal">+ ${nt("addMeal")}</button>
       <button type="button" class="ghost-btn full" id="nutrition-manage">${currentLang==="ca"?"Gestionar els meus aliments":"Gestionar mis alimentos"}</button>
     </div>`);
   const renderLists=(q="")=>{
@@ -246,6 +244,7 @@ function openNutritionFoodPicker(mealType){
   $("#nutrition-scan").onclick=()=>openBarcodeScanner(mealType);
   $("#nutrition-manual").onclick=()=>openBarcodeLookupModal(mealType);
   $("#nutrition-create").onclick=()=>openNutritionFoodEditor(mealType,null);
+  $("#nutrition-quick-meal").onclick=()=>openNutritionQuickMeal(mealType);
   $("#nutrition-manage").onclick=()=>openNutritionFoodManager(mealType);
 }
 
@@ -323,6 +322,27 @@ async function deleteNutritionEntry(id){
 function openNutritionEntryModal(id){
   const e=nutritionState.entries.find(x=>x.id===id); if(!e)return;
   openNutritionQuantityModal(e.food_id,e.meal_type,id);
+}
+
+function openNutritionQuickMeal(mealType,existing=null){
+  const p=existing||{};
+  modal(nt("manualMealTitle"),`<div class="form-grid">
+    <div class="field wide"><label>${nt("name")}<input id="quick-name" value="${esc(p.custom_name||"")}" required></label></div>
+    <div class="field"><label>${nt("calories")} (kcal)<input id="quick-kcal" type="number" step="1" value="${p.custom_kcal??""}"></label></div>
+    <div class="field"><label>${nt("protein")} (g)<input id="quick-protein" type="number" step="0.1" value="${p.custom_protein??""}"></label></div>
+    <div class="field"><label>${nt("carbs")} (g)<input id="quick-carbs" type="number" step="0.1" value="${p.custom_carbs??""}"></label></div>
+    <div class="field"><label>${nt("fat")} (g)<input id="quick-fat" type="number" step="0.1" value="${p.custom_fat??""}"></label></div>
+    <div class="field"><label>${nt("fiber")} (g)<input id="quick-fiber" type="number" step="0.1" value="${p.custom_fiber??""}"></label></div>
+    <div class="field"><label>${nt("sugar")} (g)<input id="quick-sugar" type="number" step="0.1" value="${p.custom_sugar??""}"></label></div>
+    <div class="field"><label>${nt("salt")} (g)<input id="quick-salt" type="number" step="0.01" value="${p.custom_salt??""}"></label></div>
+    <div class="field"><label>${nt("saturatedFat")} (g)<input id="quick-sat" type="number" step="0.1" value="${p.custom_saturated??""}"></label></div>
+  </div>`,`<button class="secondary-btn" id="quick-cancel">${nt("cancel")}</button><button class="primary-btn" id="quick-save">${nt("add")}</button>`);
+  $("#quick-cancel").onclick=closeModal;
+  $("#quick-save").onclick=async()=>{
+    const name=$("#quick-name").value.trim(), kcal=Number($("#quick-kcal").value)||0;if(!name||kcal<=0)return toast(nt("missingName"),"error");
+    const payload={user_id:state.user.id,food_id:null,meal_type:mealType,entry_date:nutritionState.date,quantity:1,unit:"unit",grams:1,custom_name:name,custom_kcal:kcal,custom_protein:Number($("#quick-protein").value)||0,custom_carbs:Number($("#quick-carbs").value)||0,custom_fat:Number($("#quick-fat").value)||0,custom_fiber:Number($("#quick-fiber").value)||0,custom_sugar:Number($("#quick-sugar").value)||0,custom_salt:Number($("#quick-salt").value)||0,custom_saturated:Number($("#quick-sat").value)||0};
+    const {error}=await db.from("nutrition_entries").insert(payload);if(error)return toast(error.message,"error");closeModal();await loadNutritionData();renderNutrition();toast(nt("entryAdded"));
+  };
 }
 
 function openNutritionFoodEditor(mealType,foodId,product=null){
@@ -497,4 +517,33 @@ async function deleteNutritionFood(id){
     if(error)return toast(error.message,"error");
     closeModal(); await loadNutritionData(); renderNutrition(); toast(nt("foodDeleted"));
   };
+}
+
+
+function nutritionPeriodDates(period){
+  const end=parseISODate(todayISO()), start=new Date(end);
+  if(period==="week")start.setDate(end.getDate()-6);
+  else if(period==="month")start.setDate(end.getDate()-29);
+  else start.setDate(end.getDate()-364);
+  return {start,end};
+}
+async function loadNutritionCaloriesChart(period="week"){
+  if(!state.user)return [];
+  const {start,end}=nutritionPeriodDates(period);
+  const {data,error}=await db.from("nutrition_entries").select("*, nutrition_foods(*)").eq("user_id",state.user.id).gte("entry_date",iso(start)).lte("entry_date",iso(end)).order("entry_date");
+  if(error){console.warn("Nutrition progress:",error.message);return []}
+  const byDay={};
+  for(let d=new Date(start);d<=end;d.setDate(d.getDate()+1))byDay[iso(d)]=0;
+  (data||[]).forEach(e=>{if(byDay[e.entry_date]!=null)byDay[e.entry_date]+=nutritionKcal(e)});
+  if(period!=="year")return Object.entries(byDay).map(([date,kcal])=>({date,kcal}));
+  const byMonth={};Object.entries(byDay).forEach(([date,kcal])=>{const key=date.slice(0,7);byMonth[key]=(byMonth[key]||0)+kcal});
+  return Object.entries(byMonth).map(([date,kcal])=>({date:date+"-01",kcal}));
+}
+function renderNutritionCaloriesProgress(){
+  return `<div class="card nutrition-progress-card"><div class="card-title"><div><p class="eyebrow">${currentLang==="ca"?"NUTRICIÓ":"NUTRICIÓN"}</p><h3>${currentLang==="ca"?"Calories ingerides":"Calorías ingeridas"}</h3></div><select id="nutrition-progress-period"><option value="week">${currentLang==="ca"?"Setmana":"Semana"}</option><option value="month">${currentLang==="ca"?"Mes":"Mes"}</option><option value="year">${currentLang==="ca"?"Any":"Año"}</option></select></div><div id="nutrition-calorie-chart" class="nutrition-calorie-chart"><div class="empty">${currentLang==="ca"?"Carregant…":"Cargando…"}</div></div></div>`;
+}
+async function bindNutritionCaloriesProgress(){
+  const select=$("#nutrition-progress-period"); if(!select)return;
+  const paint=async()=>{const data=await loadNutritionCaloriesChart(select.value),max=Math.max(...data.map(x=>x.kcal),1);const chart=$("#nutrition-calorie-chart");if(!chart)return;chart.innerHTML=data.map(x=>{const label=select.value==="year"?new Date(x.date+"T12:00").toLocaleDateString(locale(),{month:"short"}):new Date(x.date+"T12:00").toLocaleDateString(locale(),{day:"numeric",month:"short"});const h=Math.max(4,(x.kcal/max)*100);return `<div class="nutrition-calorie-bar-wrap" title="${label}: ${Math.round(x.kcal)} kcal"><div class="nutrition-calorie-bar" style="height:${h}%"></div><span>${label}</span></div>`}).join("")||`<div class="empty">${currentLang==="ca"?"Encara no hi ha dades.":"Aún no hay datos."}</div>`};
+  select.onchange=paint; await paint();
 }
