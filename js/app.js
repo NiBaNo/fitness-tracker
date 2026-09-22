@@ -183,15 +183,16 @@ function toast(message, type="success"){
 }
 
 function modal(title, body, footer=""){
+  const isTrainingModal = body.includes('class="training-fullscreen"');
   $("#modal-root").innerHTML = `
-    <div class="modal-backdrop" id="modal-backdrop">
-      <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal-backdrop ${isTrainingModal?"training-backdrop":""}" id="modal-backdrop">
+      <div class="modal ${isTrainingModal?"training-modal":""}" role="dialog" aria-modal="true">
         <div class="modal-header"><h3>${title}</h3><button class="modal-close" id="modal-close">×</button></div>
         <div class="modal-body">${body}</div>
         ${footer ? `<div class="modal-footer">${footer}</div>` : ""}
       </div>
     </div>`;
-  $("#modal-close").onclick = closeModal;
+  $("#modal-close")?.addEventListener("click", closeModal);
   $("#modal-backdrop").addEventListener("click", e=>{if(e.target.id==="modal-backdrop") closeModal()});
 }
 function closeModal(){ $("#modal-root").innerHTML=""; }
@@ -629,7 +630,10 @@ async function openTraining(routineId,scheduledId=null,restoreDraft=null){
     const completedSets=data.sets.filter(x=>x.completed).length;
     const rows=data.sets.map((set,i)=>`<div class="set-grid ${set.completed?"completed-set":""}" data-set-index="${i}"><span class="set-number">${i+1}</span><input class="set-weight" type="number" step="0.5" min="0" inputmode="decimal" placeholder="kg" value="${esc(set.weight)}"><input class="set-reps" type="number" min="0" inputmode="numeric" placeholder="reps" value="${esc(set.reps)}"><button type="button" class="set-complete ${set.completed?"is-complete":""}">${set.completed?"✓":"○"}</button></div>`).join("");
     const body=`<div class="training-fullscreen">
-      <div class="training-sticky-top"><div><span class="training-step">${idx+1} / ${items.length}</span><h3 class="training-title">${esc(it.exercises.name)}</h3><p>${currentLang==="ca"?"Objectiu":"Objetivo"}: ${it.target_reps_min||"—"}–${it.target_reps_max||"—"} reps · ${it.rest_seconds||60}s ${currentLang==="ca"?"descans":"descanso"}</p></div><div class="training-timer-wrap"><span>TEMPS</span><strong id="workout-timer">00:00</strong></div></div>
+      <div class="training-sticky-top">
+         <div class="training-heading"><button type="button" class="training-exit" id="training-exit" aria-label="${currentLang==="ca"?"Sortir de l'entrenament":"Salir del entrenamiento"}">×</button><div><span class="training-step">${idx+1} / ${items.length}</span><h3 class="training-title">${esc(it.exercises.name)}</h3><p>${currentLang==="ca"?"Objectiu":"Objetivo"}: ${it.target_reps_min||"—"}–${it.target_reps_max||"—"} reps · ${it.rest_seconds||60}s ${currentLang==="ca"?"descans":"descanso"}</p></div></div>
+         <div class="training-timer-wrap"><span>TEMPS</span><strong id="workout-timer">00:00</strong></div>
+       </div>
       <div id="rest-timer" class="rest-timer hidden"><div><span>${currentLang==="ca"?"DESCANS":"DESCANSO"}</span><strong id="rest-countdown">00:00</strong></div><button type="button" class="small-btn" id="stop-rest">${currentLang==="ca"?"Aturar":"Parar"}</button></div>
       <div class="training-progress"><i style="width:${((idx)/items.length)*100}%"></i></div>
       <div class="training-previous"><span>${currentLang==="ca"?"ÚLTIMA SESSIÓ":"ÚLTIMA SESIÓN"}</span><strong>${esc(previousText)}</strong></div>
@@ -639,6 +643,7 @@ async function openTraining(routineId,scheduledId=null,restoreDraft=null){
     </div>`;
     modal(esc(routine.name),body);
     $("#modal-close")?.addEventListener("click",()=>{cleanup();saveDraft();closeModal()});
+    $("#training-exit")?.addEventListener("click",()=>{cleanup();saveDraft();closeModal()});
     $("#training-close")?.addEventListener("click",()=>{cleanup();saveDraft();closeModal()});
     $("#stop-rest")?.addEventListener("click",()=>{clearInterval(restInterval);restInterval=null;$("#rest-timer")?.classList.add("hidden")});
     $("#training-add-set")?.addEventListener("click",()=>{data.sets.push({weight:"",reps:"",completed:false});saveDraft();renderStep()});

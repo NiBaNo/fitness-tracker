@@ -312,3 +312,187 @@ textarea{resize:vertical;min-height:90px}
 .training-progress{height:4px;border-radius:99px;background:#1c2430;overflow:hidden}.training-progress i{display:block;height:100%;background:var(--accent);border-radius:inherit}.training-previous{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:rgba(255,255,255,.02)}.training-previous span{font-size:8px;color:var(--muted);font-weight:800}.training-previous strong{font-size:11px}.training-set-list{display:grid;gap:7px}.training-bottom-actions{margin-top:auto;display:flex;gap:10px;position:sticky;bottom:0;background:#10151d;padding-top:10px}.training-bottom-actions button{flex:1}.set-complete{border:1px solid var(--border);border-radius:8px;background:transparent;color:var(--muted);height:34px}.set-complete.is-complete{background:rgba(183,243,107,.12);color:var(--accent);border-color:rgba(183,243,107,.35)}
 .measure-row-button{width:100%;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer}.measurement-detail{display:grid;grid-template-columns:1fr 1fr;gap:10px}.measurement-detail>div{padding:12px;border:1px solid var(--border);border-radius:11px}.measurement-detail span{display:block;color:var(--muted);font-size:9px}.measurement-detail strong{display:block;margin-top:5px}.metric-switcher{display:flex;gap:6px;overflow:auto;margin:14px 0;padding-bottom:2px}.metric-switcher button{border:1px solid var(--border);background:transparent;color:var(--muted);border-radius:999px;padding:7px 11px;font-size:10px;white-space:nowrap}.metric-switcher button.active{color:var(--text);border-color:rgba(183,243,107,.45);background:rgba(183,243,107,.08)}.body-chart-wrap{padding-top:5px}.body-chart-value{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px}.body-chart-value span{font-family:Manrope;font-weight:800}.body-line-chart{width:100%;height:220px;display:block;overflow:visible}.nutrition-progress-card .card-title select{background:#151c25;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:7px 9px;font-size:10px}.nutrition-calorie-chart{height:220px;display:flex;align-items:end;gap:5px;overflow-x:auto;padding:12px 2px 0}.nutrition-calorie-bar-wrap{height:100%;min-width:22px;display:flex;flex-direction:column;justify-content:end;align-items:center;gap:5px}.nutrition-calorie-bar{width:100%;min-height:4px;background:linear-gradient(to top,var(--accent-2),var(--accent));border-radius:5px 5px 2px 2px}.nutrition-calorie-bar-wrap span{font-size:7px;color:var(--muted);white-space:nowrap;transform:rotate(-45deg);transform-origin:center}
 @media(max-width:560px){.modal-backdrop{padding:0}.modal{width:100%;height:100%;max-height:100vh;border-radius:0;border-left:0;border-right:0}.modal-header{padding:14px 17px}.modal-body{padding:14px}.modal-footer{padding:12px 14px}.training-fullscreen{min-height:calc(100vh - 90px);gap:12px}.training-sticky-top .training-title{font-size:23px}.training-timer-wrap{min-width:78px}.training-timer-wrap strong{font-size:17px}.training-bottom-actions{padding-bottom:calc(4px + env(safe-area-inset-bottom))}.measurement-detail{grid-template-columns:1fr 1fr}.nutrition-calorie-chart{gap:4px}.nutrition-calorie-bar-wrap{min-width:20px}}
+
+
+/* Full-screen training mode
+   Keeps the workout timer visible and makes set controls touch-friendly on mobile. */
+.training-backdrop{
+  padding:0;
+  background:#090c11;
+  backdrop-filter:none;
+}
+.training-modal{
+  width:min(960px,100%);
+  height:min(100dvh,100%);
+  max-height:100dvh;
+  border-radius:0;
+  border:0;
+  display:flex;
+  flex-direction:column;
+}
+.training-modal .modal-header{
+  display:none;
+}
+.training-modal .modal-body{
+  padding:0;
+  overflow:auto;
+  flex:1;
+}
+.training-modal .training-fullscreen{
+  min-height:100%;
+  padding:18px 22px calc(18px + env(safe-area-inset-bottom));
+  gap:18px;
+}
+.training-heading{
+  display:flex;
+  align-items:flex-start;
+  gap:12px;
+  min-width:0;
+}
+.training-exit{
+  flex:0 0 44px;
+  width:44px;
+  height:44px;
+  border:1px solid var(--border);
+  border-radius:12px;
+  background:rgba(255,255,255,.03);
+  color:var(--text);
+  font-size:27px;
+  line-height:1;
+}
+.training-sticky-top{
+  position:sticky;
+  top:0;
+  z-index:10;
+  margin:0 -22px;
+  padding:12px 22px 14px;
+  background:#10151d;
+  box-shadow:0 8px 18px rgba(0,0,0,.16);
+}
+.training-timer-wrap{
+  min-width:104px;
+  padding:10px 14px;
+}
+.training-timer-wrap strong{
+  font-size:23px;
+}
+.training-set-list{
+  gap:10px;
+}
+.set-header,.training-modal .set-grid{
+  grid-template-columns:42px minmax(0,1fr) minmax(0,1fr) 58px;
+  gap:10px;
+}
+.training-modal .set-grid{
+  padding:0;
+  margin-bottom:0;
+}
+.training-modal .set-grid input{
+  width:100%;
+  min-height:58px;
+  padding:12px 10px;
+  font-size:18px;
+  font-weight:800;
+  text-align:center;
+  border-radius:12px;
+}
+.training-modal .set-complete{
+  width:58px;
+  height:58px;
+  border-radius:14px;
+  font-size:23px;
+}
+.training-modal .set-grid>span{
+  font-size:13px;
+  font-weight:800;
+}
+.training-modal .set-header{
+  font-size:11px;
+  font-weight:800;
+  color:var(--muted);
+}
+.training-modal .training-bottom-actions{
+  margin-top:auto;
+  padding:14px 0 calc(4px + env(safe-area-inset-bottom));
+  background:#10151d;
+  z-index:9;
+}
+.training-modal .training-bottom-actions button{
+  min-height:56px;
+  font-size:15px;
+}
+.training-modal #training-add-set{
+  min-height:48px;
+  font-size:14px;
+}
+
+@media(max-width:700px){
+  .training-modal{
+    width:100%;
+    height:100dvh;
+    max-height:none;
+  }
+  .training-modal .training-fullscreen{
+    padding:10px 14px calc(12px + env(safe-area-inset-bottom));
+    gap:14px;
+  }
+  .training-sticky-top{
+    margin:0 -14px;
+    padding:10px 14px 12px;
+  }
+  .training-heading{
+    gap:9px;
+  }
+  .training-exit{
+    flex-basis:42px;
+    width:42px;
+    height:42px;
+  }
+  .training-sticky-top .training-title{
+    font-size:22px;
+    line-height:1.05;
+  }
+  .training-sticky-top p{
+    font-size:10px;
+    line-height:1.35;
+  }
+  .training-timer-wrap{
+    min-width:92px;
+    padding:9px 10px;
+  }
+  .training-timer-wrap strong{
+    font-size:21px;
+  }
+  .training-progress{
+    height:5px;
+  }
+  .training-previous{
+    padding:12px;
+    flex-direction:column;
+    align-items:flex-start;
+  }
+  .set-header,.training-modal .set-grid{
+    grid-template-columns:34px minmax(0,1fr) minmax(0,1fr) 58px;
+    gap:8px;
+  }
+  .training-modal .set-grid input{
+    min-height:62px;
+    padding:10px 6px;
+    font-size:19px;
+  }
+  .training-modal .set-complete{
+    width:58px;
+    height:62px;
+    font-size:24px;
+  }
+  .training-modal .set-grid>span{
+    font-size:13px;
+  }
+  .training-modal .training-bottom-actions{
+    gap:8px;
+  }
+  .training-modal .training-bottom-actions button{
+    min-height:58px;
+    font-size:14px;
+  }
+}
