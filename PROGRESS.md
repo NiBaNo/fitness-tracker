@@ -8,7 +8,7 @@ Branca: `ft-2.0`. Aquest document es manté actualitzat a cada fase.
 |------|-----------|-------|
 | 0 | Branca, backup verificat, registre | Completada |
 | 1 | Migracions versionades + rollback + proves RLS (només fitxers) | Escrita, NO aplicada a producció |
-| 2 | Eliminar nutrició del frontend, modularitzar JS | Pendent |
+| 2 | Eliminar nutrició del frontend, modularitzar JS | Nutrició eliminada; modularització pendent |
 | 3 | Rutines i exercicis (CRUD complet, drawer apilat) | Pendent |
 | 4 | Pantalla d'entrenament i temporitzadors | Pendent |
 | 5 | Historial, calendari, pes corporal | Pendent |
@@ -54,3 +54,6 @@ Branca: `ft-2.0`. Aquest document es manté actualitzat a cada fase.
 - Les proves `supabase/tests/rls_tests.sql` NO s'han executat encara: necessiten una branca o base de prova amb la migració aplicada (no es fa a producció).
 
 - Backup: recomptes i MD5 de les 9 taules contra la base de dades (OK).
+
+- Fase 2 (part 1): eliminats nav, vista, `js/nutrition.js` (recuperable des de Git), CSS i dependències de nutrició a `app.js`. Sintaxi de `app.js` validada amb `jsc`. Pendent: prova al navegador.
+- Branca de Supabase de prova: la creació s'ha denegat pel classificador de permisos; pendent d'autorització i cost (vegeu nota a sota).

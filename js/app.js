@@ -221,7 +221,6 @@ async function enterApp(user){
   state.user=user;
   hide($("#auth-view")); show($("#app-view"));
   await loadBaseData();
-  await loadNutritionData?.();
   renderAll();
   await resumeActiveWorkout();
 }
@@ -251,13 +250,12 @@ function switchView(view){
   const meta={
     dashboard:["OVERVIEW","Inicio"],calendar:["PLANNING","Calendario"],
     routines:["PROGRAMMING","Rutinas"],progress:["PROGRESS","Progreso"],
-    nutrition:["NUTRITION","Nutrició"],profile:["ACCOUNT","Mi perfil"]
+    profile:["ACCOUNT","Mi perfil"]
   }[view];
   $("#page-eyebrow").textContent=t(meta[0]);$("#page-title").textContent=t(meta[1]);
   if(view==="calendar") renderCalendar();
   if(view==="routines") renderRoutines();
   if(view==="progress") renderProgress();
-  if(view==="nutrition") { if(typeof loadNutritionData === "function") loadNutritionData().then(()=>renderNutrition?.()); }
   if(view==="profile") renderProfile();
 }
 
@@ -283,7 +281,7 @@ async function loadBaseData(){
 
 function renderAll(){
   $("#today-label").textContent=fmtDate(new Date());
-  renderDashboard();renderCalendar();renderRoutines();renderProgress();renderProfile();renderNutrition?.();
+  renderDashboard();renderCalendar();renderRoutines();renderProgress();renderProfile();
 }
 
 function parseISODate(value){
@@ -1167,9 +1165,9 @@ function bodyMetricChart(metric){
   if(!data.length)return `<div class="empty">${currentLang==="ca"?"No hi ha dades per a aquesta mesura.":"No hay datos para esta medida."}</div>`;
   const vals=data.map(m=>Number(bodyMetricValue(m,metric)[0])), min=Math.min(...vals),max=Math.max(...vals),range=max-min||1;
   const points=data.map((m,i)=>{const x=data.length===1?50:(i/(data.length-1))*100;const y=88-((Number(bodyMetricValue(m,metric)[0])-min)/range)*70;return `${x},${y}`}).join(" ");
-  return `<div class="body-chart-wrap"><div class="body-chart-value"><strong>${labels[metric]}</strong><span>${nutritionNumSafe(vals.at(-1),1)} ${bodyMetricValue(data.at(-1),metric)[1]}</span></div><svg class="body-line-chart" viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="${points}" fill="none" stroke="var(--accent)" stroke-width="2.2" vector-effect="non-scaling-stroke"/><circle cx="${data.length===1?50:100}" cy="${data.length===1?88:88-((vals.at(-1)-min)/range)*70}" r="2.6" fill="var(--accent)"/></svg><div class="chart-axis"><span>${nutritionNumSafe(vals[0],1)} ${bodyMetricValue(data[0],metric)[1]}</span><span>${nutritionNumSafe(vals.at(-1),1)} ${bodyMetricValue(data.at(-1),metric)[1]}</span></div></div>`;
+  return `<div class="body-chart-wrap"><div class="body-chart-value"><strong>${labels[metric]}</strong><span>${numSafe(vals.at(-1),1)} ${bodyMetricValue(data.at(-1),metric)[1]}</span></div><svg class="body-line-chart" viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="${points}" fill="none" stroke="var(--accent)" stroke-width="2.2" vector-effect="non-scaling-stroke"/><circle cx="${data.length===1?50:100}" cy="${data.length===1?88:88-((vals.at(-1)-min)/range)*70}" r="2.6" fill="var(--accent)"/></svg><div class="chart-axis"><span>${numSafe(vals[0],1)} ${bodyMetricValue(data[0],metric)[1]}</span><span>${numSafe(vals.at(-1),1)} ${bodyMetricValue(data.at(-1),metric)[1]}</span></div></div>`;
 }
-function nutritionNumSafe(v,d=0){const n=Number(v);return Number.isFinite(n)?n.toLocaleString(locale(),{maximumFractionDigits:d}):"0"}
+function numSafe(v,d=0){const n=Number(v);return Number.isFinite(n)?n.toLocaleString(locale(),{maximumFractionDigits:d}):"0"}
 function openMeasurementDetail(id){
   const m=state.measurements.find(x=>x.id===id); if(!m)return;
   modal(currentLang==="ca"?"Mesures del dia":"Medidas del día",`<div class="measurement-detail"><div><span>Data</span><strong>${new Date(m.measurement_date+"T12:00").toLocaleDateString(locale(),{weekday:"long",day:"numeric",month:"long",year:"numeric"})}</strong></div><div><span>${currentLang==="ca"?"Pes":"Peso"}</span><strong>${m.weight_kg??"—"} kg</strong></div><div><span>${currentLang==="ca"?"Cintura":"Cintura"}</span><strong>${m.waist_cm??"—"} cm</strong></div><div><span>${currentLang==="ca"?"Pecho":"Pecho"}</span><strong>${m.chest_cm??"—"} cm</strong></div><div><span>${currentLang==="ca"?"Braç":"Brazo"}</span><strong>${m.arm_cm??"—"} cm</strong></div><div><span>${currentLang==="ca"?"Muslo":"Muslo"}</span><strong>${m.thigh_cm??"—"} cm</strong></div></div>`);
@@ -1184,13 +1182,11 @@ function renderProgress(){
     <div class="metric-grid"><div class="metric"><span>${currentLang==="ca"?"PES ACTUAL":"PESO ACTUAL"}</span><strong>${latest?.weight_kg??"—"} ${latest?"kg":""}</strong></div><div class="metric"><span>${currentLang==="ca"?"CANVI TOTAL":"CAMBIO TOTAL"}</span><strong>${first&&latest?`${diff>0?"+":""}${diff.toFixed(1)} kg`:"—"}</strong></div><div class="metric"><span>${currentLang==="ca"?"SESSIONS":"SESIONES"}</span><strong>${state.sessions.length}</strong></div></div>
     <div class="card progress-body-card" style="margin-top:18px"><div class="card-title"><div><p class="eyebrow">${currentLang==="ca"?"MESURES CORPORALS":"MEDIDAS CORPORALES"}</p><h3>${currentLang==="ca"?"Evolució":"Evolución"}</h3></div><button class="secondary-btn" id="progress-add-weight">+ ${currentLang==="ca"?"Afegir":"Añadir"}</button></div><div class="metric-switcher">${Object.keys(labels).map(k=>`<button class="${metric===k?"active":""}" data-body-metric="${k}">${labels[k]}</button>`).join("")}</div>${bodyMetricChart(metric)}</div>
     <div class="card" style="margin-top:18px"><div class="card-title"><div><p class="eyebrow">${currentLang==="ca"?"HISTORIAL":"HISTORIAL"}</p><h3>${currentLang==="ca"?"Mesures":"Medidas"}</h3></div><span class="muted">${history.length}</span></div><div class="measure-list">${history.map(m=>`<button type="button" class="measure-row measure-row-button" data-measure-id="${esc(m.id)}"><span>${new Date(m.measurement_date+"T12:00").toLocaleDateString(locale())}</span><strong>${m.weight_kg} kg · ${m.waist_cm??"—"} cm</strong><span>›</span></button>`).join("")||`<div class="empty">${currentLang==="ca"?"Encara no hi ha mesures.":"Aún no hay mediciones."}</div>`}</div></div>
-    <div style="margin-top:18px">${renderExerciseProgress()}</div>
-    ${typeof renderNutritionCaloriesProgress==="function"?`<div style="margin-top:18px">${renderNutritionCaloriesProgress()}</div>`:""}`;
+    <div style="margin-top:18px">${renderExerciseProgress()}</div>`;
   $("#progress-add-weight")?.addEventListener("click",openMeasurementModal);
   $$('[data-body-metric]').forEach(b=>b.addEventListener("click",()=>{state.progressMetric=b.dataset.bodyMetric;renderProgress()}));
   $$("[data-measure-id]").forEach(b=>b.addEventListener("click",()=>openMeasurementDetail(b.dataset.measureId)));
   $("#progress-exercise-select")?.addEventListener("change",e=>{state.progressExerciseId=e.target.value;renderProgress()});
-  if(typeof bindNutritionCaloriesProgress==="function")bindNutritionCaloriesProgress();
 }
 
 function openMeasurementModal(){
