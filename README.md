@@ -411,3 +411,15 @@ The goal is to keep the application:
 **simple → fast → polished → useful during workouts.**
 
 It is not intended to become a complete fitness platform, but rather a personal tool to maintain consistency and track progression over time.
+
+
+---
+
+## Versió 2.0 (branca `ft-2.0`)
+
+- **Esquema:** `supabase/migrations/20261221000000_ft2_schema.sql` (additiu; rollback a `supabase/rollback/`). Sense la migració, l'app continua funcionant com la 1.x: els mòduls 2.0 només s'activen quan detecten l'esquema nou (`js/schema.js`).
+- **Mòduls** (`js/`): `training.js` (entrenament amb 3 temporitzadors), `routines.js` (rutines i exercicis), `calendar.js`, `dashboard.js`, `progress.js`, `export.js`; lògica pura i provada a `js/lib/`.
+- **Nutrició:** eliminada del frontend. Les taules `nutrition_*` continuen a la base de dades, intactes.
+- **Proves:** `tools/run_tests.sh` (JavaScriptCore de macOS, sense Node).
+- **Documentació:** `PROGRESS.md`, `docs/METODOLOGIA.md`, `docs/DADES_HISTORIQUES.md`, `docs/CLASSIFICACIO_EXERCICIS.md`.
+- **Backups:** `backups/` (fora de Git). Verificació: `python3 -I tools/verify_backup.py backups/20261221`.
