@@ -2,6 +2,7 @@
 // i creació d'exercicis en una capa apilada que NO destrueix el formulari de la rutina.
 import { checkSchema, schemaIsReady } from './schema.js';
 import { TRACKING_TYPES, MUSCLE_GROUPS } from './lib/tracking.js';
+import { ctxMenu, bindCtxMenus } from './ui.js';
 import { itemFromRow, moveItem, removeItem, addExercises, validateRoutine, itemsToPayload, routineHasHistory, buildExerciseRow } from './lib/routines.js';
 
 const legacy = { render: window.renderRoutines, open: window.openRoutineModal };
@@ -29,7 +30,7 @@ function renderRoutines2() {
     <div class="routine-main"><strong>${esc(r.name)}</strong><span>${esc(r.description || '')}</span></div>
     <div class="routine-actions">${archived
       ? `<button class="small-btn" data-act="restore" data-id="${r.id}">Restaurar</button>${routineHasHistory(r.id, state.sessions, state.scheduled) ? '' : `<button class="small-btn danger" data-act="delete" data-id="${r.id}">Eliminar</button>`}`
-      : `<button class="small-btn" data-act="train" data-id="${r.id}">Entrenar</button><button class="small-btn" data-act="edit" data-id="${r.id}">Editar</button><button class="small-btn" data-act="dup" data-id="${r.id}">Duplicar</button><button class="small-btn" data-act="sched" data-id="${r.id}">Programar</button><button class="small-btn" data-act="archive" data-id="${r.id}">Arxivar</button>`}</div></div>`;
+      : `<button class="small-btn" data-act="train" data-id="${r.id}"><svg class="ic"><use href="#i-play"/></svg> Entrenar</button>${ctxMenu([[`data-act="edit" data-id="${r.id}"`, 'Editar'], [`data-act="sched" data-id="${r.id}"`, 'Programar al calendari'], [`data-act="dup" data-id="${r.id}"`, 'Duplicar'], [`data-act="archive" data-id="${r.id}"`, 'Arxivar', true]])}`}</div></div>`;
   $('#view-routines').innerHTML = `<div class="section-head" style="margin-top:0"><div><h3>Les teves rutines</h3><span>Crea sessions adaptades al teu material i objectius.</span></div>
       <div class="head-actions"><button class="secondary-btn" id="r-exercises">Exercicis</button><button class="primary-btn" id="new-routine">+ Nova rutina</button></div></div>
     <div class="routine-list">${act.map((r) => row(r, false)).join('') || '<div class="empty">Encara no tens rutines.</div>'}</div>
@@ -37,6 +38,7 @@ function renderRoutines2() {
   $('#new-routine').onclick = () => openRoutineModal2();
   $('#r-exercises').onclick = openExerciseManager;
   $$('#view-routines [data-act]').forEach((b) => b.onclick = () => routineAction(b.dataset.act, b.dataset.id));
+  bindCtxMenus($('#view-routines'));
 }
 
 async function refresh() { await loadBaseData(); renderRoutines(); renderDashboard(); renderCalendar(); }

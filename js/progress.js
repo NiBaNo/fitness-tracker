@@ -58,7 +58,7 @@ function bodyTab(today) {
   const [label, col, unit] = METRICS[ui.metric], data = state.measurements.filter((m) => m[col] != null);
   const wa = weightAverages(state.measurements, today);
   const hist = [...state.measurements].sort((a, b) => b.measurement_date.localeCompare(a.measurement_date));
-  return `<div class="card"><div class="toolbar">${segmented('pg-metric', Object.entries(METRICS).map(([k, v]) => [k, v[0]]), ui.metric)}<button class="primary-btn" id="m-add">+ Afegir</button></div>
+  return `<div class="card"><div class="weight-hero"><b>${nf(data.at(-1)?.[col])}</b><small>${unit} · ${label.toLowerCase()} actual</small>${data.length > 1 ? (() => { const dl = data.at(-1)[col] - data.at(-2)[col]; return `<span class="trend ${dl > 0 ? 'up' : dl < 0 ? 'down' : ''}">${dl > 0 ? '▲' : dl < 0 ? '▼' : '='} ${nf(Math.abs(dl))} ${unit}</span>`; })() : ''}</div><div class="toolbar">${segmented('pg-metric', Object.entries(METRICS).map(([k, v]) => [k, v[0]]), ui.metric)}<button class="primary-btn" id="m-add">+ Afegir</button></div>
     <div class="kpi-grid"><div class="kpi"><span>ACTUAL</span><strong>${nf(data.at(-1)?.[col])} ${unit}</strong></div>
       ${ui.metric === 'weight' ? `<div class="kpi"><span>MITJANA 7 D</span><strong>${nf(wa.last7)} kg</strong></div><div class="kpi"><span>MITJANA 30 D</span><strong>${nf(wa.last30)} kg</strong></div><div class="kpi"><span>MITJANA TOTAL</span><strong>${nf(wa.all)} kg</strong></div>` : ''}
       <div class="kpi"><span>CANVI TOTAL</span><strong>${data.length > 1 ? nf(data.at(-1)[col] - data[0][col]) + ' ' + unit : '—'}</strong></div></div>
@@ -90,7 +90,7 @@ function measureForm(m) {
 function historyTab(from) {
   const list = state.sessions.filter((s) => s.workout_date >= from).sort((a, b) => b.workout_date.localeCompare(a.workout_date));
   const nSets = (id) => state.workoutSets.filter((s) => s.session_id === id).length;
-  return `<div class="section-head" style="margin-top:0"><h3>Sessions</h3><span>${list.length}</span></div><div class="card">${list.map((s) => `<button type="button" class="measure-row measure-row-button" data-sid="${s.id}"><span>${fmtDay(s.workout_date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span><strong>${esc2(sessionName(s, state.routines))} · ${nSets(s.id)} sèr.${s.duration_seconds ? ' · ' + fmtDuration(s.duration_seconds) : ''}</strong><span>›</span></button>`).join('') || '<div class="empty">Cap sessió al període.</div>'}</div>`;
+  return `<div class="section-head" style="margin-top:0"><h3>Sessions</h3><span>${list.length}</span></div><div>${list.map((s) => `<button type="button" class="hist-card" data-sid="${s.id}"><span class="hist-date"><b>${fmtDay(s.workout_date, { day: 'numeric' })}</b><small>${fmtDay(s.workout_date, { month: 'short' })}</small></span><span class="hist-main"><strong>${esc2(sessionName(s, state.routines))}</strong><span>${fmtDay(s.workout_date, { weekday: 'long', year: 'numeric' })}</span></span><span class="hist-side">${s.duration_seconds ? fmtDuration(s.duration_seconds) : ''}<br>${nSets(s.id)} sèr.</span></button>`).join('') || '<div class="empty">Cap sessió al període.</div>'}</div>`;
 }
 
 function sessionDetail(id) {

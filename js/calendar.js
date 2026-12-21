@@ -25,8 +25,11 @@ async function apply(res, okMsg, reopen) {
   await refreshAll(); toast(okMsg); if (reopen) openDay2(reopen);
 }
 
+let lastMonthKey = null;
 function renderCalendar2() {
   const d = new Date(state.calendarDate), y = d.getFullYear(), m = d.getMonth(), today = todayISO();
+  const monthKey = y * 12 + m, slide = lastMonthKey === null || monthKey === lastMonthKey ? '' : monthKey > lastMonthKey ? 'slide-l' : 'slide-r';
+  lastMonthKey = monthKey;
   const start = (new Date(y, m, 1).getDay() + 6) % 7, days = new Date(y, m + 1, 0).getDate();
   let cells = '';
   for (let i = 0; i < 42; i++) {
@@ -42,7 +45,7 @@ function renderCalendar2() {
   $('#view-calendar').innerHTML = `<div class="calendar-wrap"><div class="card calendar-card">
       <div class="calendar-head"><div><p class="eyebrow">PLANIFICACIÓ</p><h3 style="text-transform:capitalize">${monthName}</h3></div>
       <div class="calendar-actions"><button class="icon-btn" id="cal-prev" aria-label="Mes anterior">‹</button><button class="icon-btn" id="cal-next" aria-label="Mes següent">›</button><button class="ghost-btn" id="cal-today">Avui</button></div></div>
-      <div class="calendar-grid">${WD.map((x) => `<div class="cal-label">${x}</div>`).join('')}${cells}</div></div>
+      <div class="calendar-grid ${slide}">${WD.map((x) => `<div class="cal-label">${x}</div>`).join('')}${cells}</div></div>
     <aside class="card side-day"><p class="eyebrow">ACCIONS</p><h3>Planifica la teva setmana</h3>
       <p>Pots programar diverses sessions el mateix dia i repetir-les cada setmana.</p>
       <button class="primary-btn full" id="schedule-btn">+ Programar entrenament</button><div style="height:8px"></div>

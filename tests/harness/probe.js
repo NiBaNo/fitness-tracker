@@ -3,7 +3,8 @@
   const q = new URLSearchParams(location.search), go = q.get('go') || 'dashboard', wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await wait(900);
   try {
-    if (go === 'training') { await window.openTraining('r1'); await wait(400); const idx = Number(q.get('ex') || 0); for (let i = 0; i < idx; i++) { document.querySelector('#t-next').click(); await wait(150); } }
+    if (go === 'training') { await window.openTraining('r1'); await wait(400); const idx = Number(q.get('ex') || 0); for (let i = 0; i < idx; i++) { const row = document.querySelector('.set-grid'); row.querySelectorAll('input').forEach((n) => { if (!n.value) { n.value = '10'; n.dispatchEvent(new Event('input')); } }); row.querySelector('[data-act=done]').click(); await wait(100); document.querySelector('#t-next').click(); await wait(150); }
+      if (q.get('done')) { document.querySelector('.set-grid [data-act=done]').click(); await wait(100); } }
     else if (go.startsWith('view:')) document.querySelector(`.main-nav [data-view=${go.slice(5)}]`).click();
     else if (go === 'day') { document.querySelector('.main-nav [data-view=calendar]').click(); await wait(200); document.querySelector('.cal-day.today').click(); }
     else if (go === 'routine-edit') { document.querySelector('.main-nav [data-view=routines]').click(); await wait(200); document.querySelector('[data-act=edit]').click(); }

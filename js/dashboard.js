@@ -4,7 +4,7 @@ import { entriesForDate, sessionsForDate, streak, addDays, isoDate } from './lib
 import { buildReads, exerciseReport, weightAverages, PR_LABELS } from './lib/history.js';
 import { muscleDistribution } from './lib/stats.js';
 import { isUsable, volumeKg, MUSCLE_GROUPS } from './lib/tracking.js';
-import { esc2, nf, fmtDay, fmtDuration, sessionName, lineChart, barRows } from './ui.js';
+import { esc2, nf, fmtDay, fmtDuration, sessionName, lineChart, barRows, colChart } from './ui.js';
 
 const legacy = window.renderDashboard;
 
@@ -20,6 +20,13 @@ function render2() {
   const weekVolume = weekReads.reduce((a, r) => a + volumeKg(r.read), 0);
   const st = streak(today, state.scheduled, state.recurrences, state.sessions);
   const name = (state.profile?.name || 'Nil').split(' ')[0];
+
+  // Activitat setmanal (dl–dg) i volum de les últimes 8 setmanes: només es representen dades ja existents
+  const WDN = ['Dl', 'Dt', 'Dc', 'Dj', 'Dv', 'Ds', 'Dg'];
+  const weekDays = WDN.map((n, i) => { const d = addDays(weekStart, i); return { n, d, num: Number(d.slice(8)), done: state.sessions.some((x) => x.workout_date === d), planned: entriesForDate(d, state.scheduled, state.recurrences).length > 0, today: d === today }; });
+  const volWeeks = Array.from({ length: 8 }, (_, k) => { const a = addDays(weekStart, -7 * (7 - k)), b = addDays(a, 6);
+    const v = reads.filter((r) => r.date >= a && r.date <= b && isUsable(r.read) && r.set_kind !== 'warmup').reduce((acc, r) => acc + volumeKg(r.read), 0);
+    return { label: fmtDay(a, { day: 'numeric', month: 'short' }), value: v, hot: k === 7 }; });
 
   // Músculs (30 dies)
   const dist = muscleDistribution(reads.filter((r) => r.date >= from30), exById);
@@ -52,6 +59,9 @@ function render2() {
       <article class="card dashboard-stat"><span>AQUEST MES</span><strong>${month.length}</strong><small>sessions</small></article>
       <article class="card dashboard-stat"><span>RATXA</span><strong>${st || '—'}</strong><small>sessions planificades seguides</small></article>
       <article class="card dashboard-stat"><span>VOLUM SETMANA</span><strong>${nf(weekVolume, 0)} kg</strong><small>${weekReads.length} sèries · només pes extern</small></article></div>
+    <div class="two-col"><div><div class="section-head"><h3>Activitat setmanal</h3><span>${week.length} / ${weekDays.filter((x) => x.planned || x.done).length || '—'}</span></div>
+        <div class="card week-strip">${weekDays.map((x) => `<div class="wk ${x.done ? 'done' : x.planned ? 'plan' : ''} ${x.today ? 'today' : ''}"><span>${x.n}</span><b>${x.num}</b><i></i></div>`).join('')}</div></div>
+      <div><div class="section-head"><h3>Volum setmanal</h3><span>kg · 8 setmanes</span></div><div class="card">${colChart(volWeeks, { unit: 'kg', height: 104 })}</div></div></div>
     <div class="two-col"><div><div class="section-head"><h3>Músculs · 30 dies</h3><span>sèries ponderades</span></div><div class="card">${muscleRows.length ? barRows(muscleRows) : '<div class="empty">Encara no hi ha dades.</div>'}</div></div>
       <div><div class="section-head"><h3>Rècords recents</h3><span>30 dies</span></div><div class="card">${prs.slice(0, 6).map((p) => `<div class="measure-row"><span>${esc2(p.name)}<span class="pr-badge">${PR_LABELS[p.kind] ?? p.kind}</span></span><strong>${fmtDay(p.date)}</strong></div>`).join('') || '<div class="empty">Cap rècord en els últims 30 dies.</div>'}
         ${stable.length ? `<div class="hint">Sense millora recent a: ${stable.slice(0, 3).map(esc2).join(', ')}. Pot ser estabilitat; prova variar càrrega o repeticions.</div>` : ''}</div></div></div>
@@ -64,3 +74,5 @@ function render2() {
 }
 
 window.renderDashboard = () => (schemaIsReady ? render2() : legacy());
+// El primer pintat pot ser abans de saber si l'esquema 2.0 és present: en confirmar-ho, es repinta el panell nou.
+checkSchema().then((ok) => { if (ok && typeof state !== 'undefined' && state.user && state.routines) render2(); });
