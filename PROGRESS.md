@@ -57,3 +57,13 @@ Branca: `ft-2.0`. Aquest document es manté actualitzat a cada fase.
 
 - Fase 2 (part 1): eliminats nav, vista, `js/nutrition.js` (recuperable des de Git), CSS i dependències de nutrició a `app.js`. Sintaxi de `app.js` validada amb `jsc`. Pendent: prova al navegador.
 - Branca de Supabase de prova: la creació s'ha denegat pel classificador de permisos; pendent d'autorització i cost (vegeu nota a sota).
+
+## Fase 2 (2/2) i nucli de lògica — fet
+
+- `js/lib/tracking.js` (modalitats, interpretació de sèries històriques i 2.0, volum només en pes extern, 1RM),
+  `js/lib/stats.js` (rècords per modalitat, estancament prudent, distribució muscular 1,0/0,5),
+  `js/lib/timers.js` (3 cronòmetres basats en marques de temps, serialitzables per reprendre sessions).
+- Proves: `tools/run_tests.sh` → 38 proves unitàries OK (jsc) + comprovació sobre l'historial real.
+- Classificació dels 62 exercicis revisada: `docs/CLASSIFICACIO_EXERCICIS.md`. S'ha afegit el grup `forearms` a la migració.
+- Decisió: no es crearà branca de Supabase. Les proves RLS (`supabase/tests/rls_tests.sql`) i el rollback queden **sense executar**;
+  s'han d'executar en un entorn de prova abans d'aplicar la migració a producció.

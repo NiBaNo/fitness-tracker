@@ -10,21 +10,26 @@ Cap valor original es modifica ni s'elimina. La interpretació es fa en lectura,
 - Algunes sèries tenen `weight = 35`, `40`, `45` o `78` en exercicis de pes corporal: no es pot saber si és una estimació, una càrrega o un error.
 - Hi ha sèries `0 × 0` (cap dada) i sèries amb `weight = 0` i repeticions.
 
-## Nivells
+## Nivells (implementats a `js/lib/tracking.js`, funció `interpretSet`)
 
 | Nivell | Significat | Ús a les estadístiques |
 |--------|------------|------------------------|
-| `ok` | Tots els camps són interpretables amb seguretat | Sí, completament |
-| `reps_only` | Les repeticions o segons són fiables; el pes no | Només repeticions/durada. Sense volum en kg |
-| `ambiguous` | No es pot determinar què significa el valor | No entra en càlculs; es mostra marcada |
+| `ok` | Tots els camps tenen una lectura coherent | Sí, completament |
+| `reps_only` | Repeticions o segons fiables; el pes antic no s'explica (32, 35, 41... kg en pes corporal) | Només repeticions/durada. Mai en kg |
+| `ambiguous` | Pes extern amb repeticions però sense pes (`weight = 0`) | Exclosa; es mostra marcada |
 | `empty` | Sense dades (`0 × 0`) | Exclosa |
 
-## Regles (per tipus d'exercici)
+## Regles
 
-1. **Pes extern** (mancuernes, màquines): `weight > 0` i `reps > 0` és `ok`. `weight = 0` amb repeticions és `ambiguous` (pes no registrat o sense càrrega).
-2. **Pes corporal**: les repeticions són `ok`. El pes és `reps_only` si coincideix amb el pes corporal de l'època (±3 kg) i es descarta. Un altre valor és `ambiguous`.
-3. **Temporitzats**: `reps` es llegeixen com a segons (`ok`). El pes es descarta si és el pes corporal; sinó és `ambiguous`.
-4. `0 × 0` és `empty`.
-5. Tipus d'exercici per defecte: el definit a `exercises.tracking_type`. Els exercicis personalitzats es classifiquen per nom a la migració i es poden canviar des de l'app.
+1. **Pes extern**: `weight > 0` i `reps > 0` és `ok`. `weight = 0` amb repeticions és `ambiguous`.
+2. **Pes corporal**: les repeticions són fiables. Pes 0 o proper (±3 kg) al pes corporal mesurat més pròxim és `ok`; qualsevol altre és `reps_only`.
+3. **Temporitzats**: `reps` són segons. Mateixa regla del pes que el pes corporal.
+4. **Pes corporal + llast / assistit**: un pes que no coincideix amb el pes corporal es llegeix com a llast o assistència (`ok`); si coincideix, `reps_only`.
+5. `0 × 0` és `empty`.
+6. Les sèries 2.0 porten `tracking_type_snapshot` i són `ok` per construcció.
 
-Les sèries noves porten `tracking_type_snapshot` i són `ok` per construcció.
+## Resultat sobre les dades reals (1.109 sèries, `tests/historic.check.js`)
+
+- `ok` 878 · `reps_only` 156 · `empty` 65 · `ambiguous` 10. És a dir, 1.034 sèries (93 %) s'utilitzen a les estadístiques.
+- Volum de l'app antiga (pes × reps de totes les sèries): 442.751 kg, inflat pels pesos corporals.
+  Volum 2.0 (només pes extern interpretable): 93.177 kg.

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Executa les proves locals de la lògica (sense Node: JavaScriptCore de macOS).
+JSC=/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc
+cd "$(dirname "$0")/.." || exit 1
+"$JSC" -m tests/lib.test.js || exit 1
+[ -d backups/20261221 ] && "$JSC" -m tests/historic.check.js

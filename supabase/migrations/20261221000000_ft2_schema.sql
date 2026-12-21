@@ -25,9 +25,9 @@ alter table public.exercises
     check (tracking_type in ('external','bodyweight','bodyweight_added','assisted','timed')),
   add constraint exercises_muscle_group_check
     check (muscle_group is null or muscle_group in
-      ('chest','back','shoulders','biceps','triceps','quads','hamstrings','glutes','calves','abs')),
+      ('chest','back','shoulders','biceps','triceps','forearms','quads','hamstrings','glutes','calves','abs')),
   add constraint exercises_muscles_secondary_check
-    check (muscles_secondary <@ array['chest','back','shoulders','biceps','triceps','quads','hamstrings','glutes','calves','abs']::text[]
+    check (muscles_secondary <@ array['chest','back','shoulders','biceps','triceps','forearms','quads','hamstrings','glutes','calves','abs']::text[]
            and not (muscle_group is not null and muscle_group = any(muscles_secondary)));
 
 -- Un usuari no pot tenir dos exercicis propis actius amb el mateix nom.
@@ -84,7 +84,7 @@ with m(name, tracking_type, muscle_group, muscles_secondary) as (values
   ('Elevaciones de piernas','bodyweight','abs','{}'),
   ('Peso muerto rumano con mancuernas','external','hamstrings','{glutes}'),
   ('Tennis','timed',null,'{}'),
-  ('Curl de muñeca','external',null,'{}'),
+  ('Curl de muñeca','external','forearms','{}'),
   ('Curl concentrado','external','biceps','{}'),
   ('Peso muerto a una pierna','external','hamstrings','{glutes}'),
   ('Curl inclinado con mancuernas','external','biceps','{}'),
@@ -114,7 +114,7 @@ begin
   select string_agg(name, ', ') into faltants
     from public.exercises
    where muscle_group is null
-     and name not in ('Tennis','Curl de muñeca');
+     and name <> 'Tennis';
   if faltants is not null then
     raise exception 'Exercicis sense classificar: %', faltants;
   end if;
