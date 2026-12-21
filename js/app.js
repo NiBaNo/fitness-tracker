@@ -11,8 +11,8 @@ const LANG = {
     "Tu entrenamiento, tus marcas y tu progreso. Todo en un solo sitio.":"El teu entrenament, les teves marques i el teu progrés. Tot en un sol lloc.",
     "Email":"Correu electrònic","Contraseña":"Contrasenya","Iniciar sesión":"Iniciar sessió",
     "FITNESS TRACKER PRIVADO · v1.0":"FITNESS TRACKER PRIVAT · v1.0",
-    "Inicio":"Inici","Calendario":"Calendari","Rutinas":"Rutines","Progreso":"Progrés","Mi perfil":"El meu perfil",
-    "Cerrar sesión":"Tancar sessió","OVERVIEW":"RESUM","PLANNING":"PLANIFICACIÓ","PROGRAMMING":"PROGRAMACIÓ",
+    "Inicio":"Inici","Inteligencia":"Intel·ligència","Calendario":"Calendari","Rutinas":"Rutines","Progreso":"Progrés","Mi perfil":"El meu perfil",
+    "Cerrar sesión":"Tancar sessió","OVERVIEW":"RESUM","ANÁLISIS":"ANÀLISI","PLANNING":"PLANIFICACIÓ","PROGRAMMING":"PROGRAMACIÓ",
     "ACCOUNT":"COMPTE","HOY":"AVUI","ENTRENAMIENTO":"ENTRENAMENT","Día de descanso":"Dia de descans",
     "No hay ningún entrenamiento programado para hoy. Puedes añadir uno desde el calendario.":"No hi ha cap entrenament programat per avui. Pots afegir-ne un des del calendari.",
     "Tu sesión está lista. Registra cada serie y sigue tu progresión.":"La teva sessió està preparada. Registra cada sèrie i segueix la teva progressió.",
@@ -259,13 +259,14 @@ function switchView(view){
   const meta={
     dashboard:["OVERVIEW","Inicio"],calendar:["PLANNING","Calendario"],
     routines:["PROGRAMMING","Rutinas"],progress:["PROGRESS","Progreso"],
-    profile:["ACCOUNT","Mi perfil"]
+    profile:["ACCOUNT","Mi perfil"],intelligence:["ANÁLISIS","Inteligencia"]
   }[view];
   $("#page-eyebrow").textContent=t(meta[0]);$("#page-title").textContent=t(meta[1]);
   if(view==="calendar") renderCalendar();
   if(view==="routines") renderRoutines();
   if(view==="progress") renderProgress();
   if(view==="profile") renderProfile();
+  if(view==="intelligence") window.renderIntelligence?.();
 }
 
 // PostgREST limita cada resposta a 1.000 files: es pagina perquè les estadístiques no perdin sèries.
@@ -301,6 +302,7 @@ async function loadBaseData(){
 function renderAll(){
   $("#today-label").textContent=fmtDate(new Date());
   renderDashboard();renderCalendar();renderRoutines();renderProgress();renderProfile();
+  if(state.currentView==="intelligence") window.renderIntelligence?.();
 }
 
 function parseISODate(value){

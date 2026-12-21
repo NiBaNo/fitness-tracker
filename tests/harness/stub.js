@@ -3,12 +3,13 @@
   const uid = 'u1', today = new Date(), iso = (d) => d.toISOString().slice(0, 10);
   const ago = (n) => { const d = new Date(today); d.setDate(d.getDate() - n); return iso(d); };
   const ex = [
-    { id: 'e1', name: 'Press banca amb manuelles', tracking_type: 'external', is_system: true, primary_muscle: 'chest' },
-    { id: 'e2', name: 'Dominades', tracking_type: 'bodyweight', is_system: true, primary_muscle: 'back' },
-    { id: 'e3', name: 'Fons amb llast', tracking_type: 'bodyweight_added', is_system: true, primary_muscle: 'triceps' },
-    { id: 'e4', name: 'Dominades assistides', tracking_type: 'assisted', is_system: true, primary_muscle: 'back' },
-    { id: 'e5', name: 'Planxa isomètrica', tracking_type: 'timed', is_system: true, primary_muscle: 'core' },
+    { id: 'e1', name: 'Press banca amb manuelles', tracking_type: 'external', is_system: true, primary_muscle: 'chest', muscle_group: 'chest', muscles_secondary: ['triceps','shoulders'] },
+    { id: 'e2', name: 'Dominades', tracking_type: 'bodyweight', is_system: true, primary_muscle: 'back', muscle_group: 'back', muscles_secondary: ['biceps'] },
+    { id: 'e3', name: 'Fons amb llast', tracking_type: 'bodyweight_added', is_system: true, primary_muscle: 'triceps', muscle_group: 'triceps', muscles_secondary: ['chest','shoulders'] },
+    { id: 'e4', name: 'Dominades assistides', tracking_type: 'assisted', is_system: true, primary_muscle: 'back', muscle_group: 'back', muscles_secondary: ['biceps'] },
+    { id: 'e5', name: 'Planxa isomètrica', tracking_type: 'timed', is_system: true, primary_muscle: 'core', muscle_group: 'abs', muscles_secondary: ['shoulders'] },
   ];
+  ex.push({ id: 'e6', name: 'Sentadeta amb manuella', tracking_type: 'external', is_system: true, muscle_group: 'quads', muscles_secondary: ['glutes'] });
   const routines = [
     { id: 'r1', user_id: uid, name: 'Empenta A', description: 'Pit, espatlla i tríceps', color: '#b7f36b', created_at: ago(40) },
     { id: 'r2', user_id: uid, name: 'Tracció B', description: 'Esquena i bíceps', color: '#6ea8ff', created_at: ago(39) },
@@ -16,6 +17,7 @@
   const sessions = [0, 2, 4, 7, 9, 11, 14].map((n, i) => ({ id: 's' + i, user_id: uid, routine_id: i % 2 ? 'r2' : 'r1', routine_name_snapshot: i % 2 ? 'Tracció B' : 'Empenta A', workout_date: ago(n), duration_seconds: 3000 + i * 240 }));
   const sets = [];
   sessions.forEach((s, i) => ex.slice(0, 2).forEach((e) => [1, 2, 3].forEach((k) => sets.push({ id: s.id + e.id + k, user_id: uid, session_id: s.id, exercise_id: e.id, set_number: k, weight: e.id === 'e1' ? 40 + i : null, reps: 8 + k, tracking_type_snapshot: e.tracking_type, set_kind: 'working', created_at: s.workout_date + 'T10:00:00Z' }))));
+  [2, 9, 16].forEach((n) => { const s = sessions.find((x) => x.workout_date === ago(n)); if (s) [1, 2, 3, 4].forEach((k) => sets.push({ id: s.id + 'q' + k, user_id: uid, session_id: s.id, exercise_id: 'e6', set_number: k, weight: 30, reps: 10, tracking_type_snapshot: 'external', set_kind: 'working', created_at: s.workout_date + 'T10:30:00Z' })); });
   const meas = Array.from({ length: 14 }, (_, i) => ({ id: 'm' + i, user_id: uid, measurement_date: ago(60 - i * 4), weight_kg: 82 - i * 0.3, waist_cm: 84 - i * .2 }));
   const re = [
     { id: 'x1', routine_id: 'r1', exercise_id: 'e1', exercise_order: 0, target_sets: 3, target_reps_min: 6, target_reps_max: 10, rest_seconds: 90, exercises: ex[0] },

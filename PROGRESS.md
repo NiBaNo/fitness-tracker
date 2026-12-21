@@ -120,3 +120,10 @@ Branca: `ft-2.0`. Aquest document es manté actualitzat a cada fase.
 
 - Causa: l'esborrany desava els cronòmetres amb la marca d'inici encara activa; en reprendre, el descans comptava tot el temps d'absència.
 - Arreglat: l'esborrany guarda un batec cada ~5 s; en reprendre, tot es congela a l'últim batec, el total continua (si corria), el descans es reinicia i l'exercici queda en pausa. El descans ja es pot iniciar a mà. Provat amb simulació de 3 hores d'absència (127 proves OK).
+
+## Intel·ligència d'entrenament i mapa muscular (2026-12-21)
+
+- Secció «Intel·ligència» (Cos, Distribució, Progressió, Rècords, Consells), mapa SVG frontal/posterior i «Distribució muscular» a l'editor de rutines. Sense canvis d'esquema ni escriptures noves. Documentat a `docs/INTELLIGENCE.md`.
+- Proves: 127 + 24 noves OK; motor contrastat amb el backup (1.109 sèries, 1.034 efectives). Captures a 320–1280 px amb Supabase fals.
+- Pendent: passada manual en un mòbil real i amb la sessió real.
+

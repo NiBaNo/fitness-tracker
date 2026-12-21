@@ -3,6 +3,7 @@
 import { checkSchema, schemaIsReady } from './schema.js';
 import { TRACKING_TYPES, MUSCLE_GROUPS } from './lib/tracking.js';
 import { ctxMenu, bindCtxMenus } from './ui.js';
+import { mountRoutineMuscles } from './routine-muscles.js';
 import { itemFromRow, moveItem, removeItem, addExercises, validateRoutine, itemsToPayload, routineHasHistory, buildExerciseRow } from './lib/routines.js';
 
 const legacy = { render: window.renderRoutines, open: window.openRoutineModal };
@@ -84,12 +85,16 @@ async function openRoutineModal2(id = null) {
       <div class="form-grid"><div class="field"><label>Nom<input id="r-name" required value="${esc(routine?.name || '')}"></label></div>
       <div class="field"><label>Color<input id="r-color" type="color" value="${routine?.color || '#b7f36b'}"></label></div>
       <div class="field wide"><label>Descripció<textarea id="r-desc" placeholder="Ex. Tren superior · força">${esc(routine?.description || '')}</textarea></label></div></div>
-      <div class="section-head" style="margin:8px 0 0"><h3>Exercicis</h3><button type="button" class="ghost-btn" id="add-ex">+ Afegir</button></div>
+      <div class="section-head" style="margin:8px 0 0"><h3>Exercicis</h3><button type="button" class="ghost-btn" id="to-muscles">Distribució ↓</button><button type="button" class="ghost-btn" id="add-ex">+ Afegir</button></div>
       <div id="routine-items" class="stack"></div>
+      <div class="section-head" style="margin:8px 0 0" id="muscles-head"><h3>Distribució muscular</h3><span>abans de desar</span></div>
+      <div id="routine-muscles"></div>
       <div class="notice">Pots deixar el pes buit i registrar-lo durant la sessió. Els exercicis temporitzats utilitzen una durada objectiu en lloc de repeticions.</div></form>`,
     '<button class="secondary-btn" id="cancel-routine">Cancel·lar</button><button class="primary-btn" id="save-routine">Desar rutina</button>');
 
   const field = (i, f, label, ph, step = '1') => `<label class="mini-field"><span class="mini-label">${label}</span><input data-i="${i}" data-f="${f}" type="number" min="0" step="${step}" inputmode="decimal" placeholder="${ph}" value="${esc(items[i][f])}"></label>`;
+  const updateMuscles = mountRoutineMuscles($('#routine-muscles'));
+  $('#to-muscles').onclick = () => $('#muscles-head').scrollIntoView({ behavior: 'smooth', block: 'start' });
   function paint() {
     $('#routine-items').innerHTML = items.map((it, i) => `<div class="rx-item"><div class="rx-head"><strong>${i + 1}. ${esc(it.name)}</strong><span class="chip">${TRACKING_TYPES[it.trackingType]?.label ?? ''}</span>
         <span class="rx-tools"><button type="button" class="icon-btn" data-mv="-1" data-i="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Pujar">↑</button><button type="button" class="icon-btn" data-mv="1" data-i="${i}" ${i === items.length - 1 ? 'disabled' : ''} aria-label="Baixar">↓</button><button type="button" class="icon-btn" data-rm="${i}" aria-label="Treure">×</button></span></div>
@@ -97,9 +102,10 @@ async function openRoutineModal2(id = null) {
           ? field(i, 'target_duration_seconds', 'SEGONS', '45')
           : field(i, 'target_reps_min', 'REPS MÍN', '8') + field(i, 'target_reps_max', 'REPS MÀX', '12') + (it.trackingType === 'external' ? field(i, 'target_weight', 'KG', 'kg', '0.5') : '')}${field(i, 'rest_seconds', 'DESCANS (s)', '90')}</div></div>`).join('')
       || '<div class="empty">Afegeix exercicis a la rutina.</div>';
-    $$('#routine-items input').forEach((inp) => inp.addEventListener('input', () => { items[inp.dataset.i][inp.dataset.f] = inp.value; }));
+    $$('#routine-items input').forEach((inp) => inp.addEventListener('input', () => { items[inp.dataset.i][inp.dataset.f] = inp.value; if (inp.dataset.f === 'target_sets') updateMuscles(items, state.exercises); }));
     $$('#routine-items [data-mv]').forEach((b) => b.onclick = () => { items = moveItem(items, Number(b.dataset.i), Number(b.dataset.mv)); paint(); });
     $$('#routine-items [data-rm]').forEach((b) => b.onclick = () => { items = removeItem(items, Number(b.dataset.rm)); paint(); });
+    updateMuscles(items, state.exercises);
   }
   paint();
 

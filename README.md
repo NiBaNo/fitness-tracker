@@ -423,3 +423,7 @@ It is not intended to become a complete fitness platform, but rather a personal 
 - **Proves:** `tools/run_tests.sh` (JavaScriptCore de macOS, sense Node).
 - **Documentació:** `PROGRESS.md`, `docs/METODOLOGIA.md`, `docs/DADES_HISTORIQUES.md`, `docs/CLASSIFICACIO_EXERCICIS.md`.
 - **Backups:** `backups/` (fora de Git). Verificació: `python3 -I tools/verify_backup.py backups/20261221`.
+
+## Intel·ligència
+
+Recuperació estimada, distribució muscular, progressió i consells calculats localment. Vegeu [docs/INTELLIGENCE.md](docs/INTELLIGENCE.md).
