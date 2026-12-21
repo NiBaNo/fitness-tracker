@@ -15,7 +15,7 @@ while [ $# -ge 2 ]; do
   W=$1; H=$2; shift 2
   NAME=$(echo "$GO" | tr ':/' '__')-${W}x${H}
   URL="http://localhost:$PORT/tests/harness/frame.html?w=$W&h=$H&go=$GO${EXTRA}"
-  "$CHROME" --headless=new --disable-gpu --hide-scrollbars --window-size=$((W>520?W:520)),$H --virtual-time-budget=6000 --screenshot="$OUT/$NAME.png" "$URL" >/dev/null 2>&1
+  "$CHROME" --headless=new --disable-gpu --hide-scrollbars --window-size=$((W>520?W:520)),$H --virtual-time-budget=9000 --screenshot="$OUT/$NAME.png" "$URL" >/dev/null 2>&1
   REPORT=$("$CHROME" --headless=new --disable-gpu --window-size=$((W>520?W:520)),$H --virtual-time-budget=6000 --dump-dom "$URL" 2>/dev/null | grep -o '<pre id="probe-report"[^>]*>[^<]*' | sed 's/<[^>]*>//')
   echo "$NAME  $REPORT"
 done

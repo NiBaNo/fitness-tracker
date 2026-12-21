@@ -49,7 +49,7 @@ function muscleTab(reads, from) {
   const rows = Object.entries(dist).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ label: MUSCLE_GROUPS[k] ?? k, value: v }));
   const total = rows.reduce((a, r) => a + r.value, 0) || 1;
   return `<div class="card"><h4 class="mini-title">Sèries ponderades per grup muscular</h4>${rows.length ? barRows(rows.map((r) => ({ ...r, note: Math.round((r.value / total) * 100) + ' %' }))) : '<div class="empty">Sense dades al període.</div>'}
-    <div class="hint">Metodologia: cada sèria de treball útil suma ${PRIMARY_WEIGHT} al múscul principal i ${SECONDARY_WEIGHT} a cada secundari. Les sèries d'escalfament, buides o ambigües no compten.</div></div>`;
+    <div class="hint">Metodologia: cada sèria de treball útil suma ${nf(PRIMARY_WEIGHT, 1)} al múscul principal i ${nf(SECONDARY_WEIGHT, 1)} a cada secundari. Les sèries d'escalfament, buides o ambigües no compten.</div></div>`;
 }
 
 // ---- Pes i mesures (CRUD) --------------------------------------------------------------------

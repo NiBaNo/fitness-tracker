@@ -51,6 +51,8 @@ const LANG = {
     "Introduce un peso válido.":"Introdueix un pes vàlid.","Pon un nombre a la rutina.":"Posa un nom a la rutina.",
     "Eliminar esta rutina? Se eliminará también su planificación, pero no tus sesiones históricas.":"Eliminar aquesta rutina? També se n'eliminarà la planificació, però no les teves sessions històriques.",
     "Idioma":"Idioma","Català":"Català","Castellano":"Castellà",
+    "Entrenamientos":"Entrenaments","Entrenamiento":"Entrenament","PRIVATE FITNESS TRACKER · v1.0":"FITNESS TRACKER PRIVAT · v1.0",
+    "Datos personales":"Dades personals","Guardar cambios":"Desar canvis",
     "ÚLTIMOS REGISTROS":"ÚLTIMS REGISTRES","Nutrición":"Nutrició",
     "today":"avui",
     "restDay":"Dia de descans",
@@ -106,6 +108,12 @@ function tr(value){
 }
 const t = tr;
 const locale = () => currentLang === "ca" ? "ca-ES" : "es-ES";
+// Les claus més llargues primer: si no, "Guardar" es canvia dins de "Guardar cambios" i queda "Desar cambios".
+const _keyCache=new WeakMap();
+function sortedKeys(dict){
+  if(!_keyCache.has(dict)) _keyCache.set(dict,Object.keys(dict).sort((a,b)=>b.length-a.length));
+  return _keyCache.get(dict);
+}
 function translateTree(root=document){
   const dict = LANG[currentLang] || {};
   const walker=document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -114,7 +122,7 @@ function translateTree(root=document){
   nodes.forEach(node=>{
     if(!node.nodeValue.trim()) return;
     let text=node.nodeValue;
-    Object.keys(dict).forEach(k=>{
+    sortedKeys(dict).forEach(k=>{
       if(text.includes(k)) text=text.split(k).join(dict[k]);
     });
     node.nodeValue=text;

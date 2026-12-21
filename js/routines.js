@@ -86,7 +86,7 @@ async function openRoutineModal2(id = null) {
       <div class="field wide"><label>Descripció<textarea id="r-desc" placeholder="Ex. Tren superior · força">${esc(routine?.description || '')}</textarea></label></div></div>
       <div class="section-head" style="margin:8px 0 0"><h3>Exercicis</h3><button type="button" class="ghost-btn" id="add-ex">+ Afegir</button></div>
       <div id="routine-items" class="stack"></div>
-      <div class="notice">Pots deixar el pes buit i registrar-lo durant la sessió. Els exercicis temporitzats usen una durada objectiu en lloc de repeticions.</div></form>`,
+      <div class="notice">Pots deixar el pes buit i registrar-lo durant la sessió. Els exercicis temporitzats utilitzen una durada objectiu en lloc de repeticions.</div></form>`,
     '<button class="secondary-btn" id="cancel-routine">Cancel·lar</button><button class="primary-btn" id="save-routine">Desar rutina</button>');
 
   const field = (i, f, label, ph, step = '1') => `<label class="mini-field"><span class="mini-label">${label}</span><input data-i="${i}" data-f="${f}" type="number" min="0" step="${step}" inputmode="decimal" placeholder="${ph}" value="${esc(items[i][f])}"></label>`;

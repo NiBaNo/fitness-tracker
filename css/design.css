@@ -258,7 +258,7 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
 
 /* ---------- 9. Gràfics --------------------------------------------------- */
 .line-chart{position:relative}
-.line-chart svg{display:block;width:100%;touch-action:none}
+.line-chart svg{display:block;width:100%;touch-action:pan-y}
 .line-chart svg{animation:reveal 1s var(--ease) both}
 @keyframes reveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
 .line-chart .lc-grid{stroke:rgba(255,255,255,.06);stroke-width:1;vector-effect:non-scaling-stroke}
@@ -335,7 +335,7 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
    14. SESSIÓ D'ENTRENAMENT EN CURS
    ========================================================================== */
 .training-backdrop{padding:0;background:var(--bg);backdrop-filter:none;animation:none}
-.training-modal{width:min(720px,100%);height:100dvh;max-height:100dvh;margin:0 auto;border:0;border-radius:0;background:var(--bg);box-shadow:none;display:flex;flex-direction:column;overflow:hidden;animation:fade var(--t-med) ease}
+.training-modal{width:min(720px,100%);height:100vh;height:calc(var(--vh,1vh)*100);height:100dvh;max-height:100vh;max-height:calc(var(--vh,1vh)*100);max-height:100dvh;margin:0 auto;border:0;border-radius:0;background:var(--bg);box-shadow:none;display:flex;flex-direction:column;overflow:hidden;animation:fade var(--t-med) ease}
 .training-modal .modal-header{display:none}
 .training-modal .modal-body{padding:0;overflow:hidden;flex:1;min-height:0;display:flex}
 .training-modal .training-fullscreen{position:relative;flex:1;min-height:0;min-width:0;width:100%;display:flex;flex-direction:column;gap:0;padding:0}
@@ -474,7 +474,7 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
 /* Mòbil: diàlegs com a full inferior */
 @media(max-width:700px){
   .modal-backdrop:not(.training-backdrop){align-items:end;padding:0}
-  .modal:not(.training-modal){display:flex;flex-direction:column;width:100%;height:auto;max-height:92dvh;border-radius:var(--r-xl) var(--r-xl) 0 0;border-left:0;border-right:0;border-bottom:0;animation:sheet .3s var(--ease)}
+  .modal:not(.training-modal){display:flex;flex-direction:column;width:100%;height:auto;max-height:92vh;max-height:calc(var(--vh,1vh)*92);max-height:92dvh;border-radius:var(--r-xl) var(--r-xl) 0 0;border-left:0;border-right:0;border-bottom:0;animation:sheet .3s var(--ease)}
   .modal:not(.training-modal) .modal-body{overflow-y:auto;min-height:0;padding:16px 16px 20px;overscroll-behavior:contain}
   .modal:not(.training-modal) .modal-header{padding:16px 16px 12px;position:relative}
   .modal:not(.training-modal) .modal-header:before{content:"";position:absolute;top:6px;left:50%;width:36px;height:4px;margin-left:-18px;border-radius:4px;background:var(--surface-4)}
@@ -509,3 +509,21 @@ input[type=color]{padding:5px;cursor:pointer}
 .col-item:nth-child(odd):not(.hot) em{visibility:hidden}
 .ts-meta .chip{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sk-wrap{display:grid;gap:14px}.sk-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+
+/* ---------- 17. Robustesa mòbil (Android): res no pot eixamplar la pàgina ---------- */
+html{overflow-x:hidden;max-width:100%}
+body{max-width:100%}
+.app-shell,.main-content{max-width:100%}
+.main-content,.page-view{overflow-x:clip}
+.card,.hero-card,.measure-row,.hist-card,.day-entry,.routine-row,.modal-body{overflow-wrap:anywhere}
+.bottom-nav{width:100%;max-width:100%}
+.modal-backdrop{max-width:100%;overflow:hidden}
+.field label,.auth-form label{grid-template-columns:minmax(0,1fr);min-width:0}
+input,select,textarea{max-width:100%;min-width:0}
+input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;display:block;width:100%;min-width:0;text-align:left}
+input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value{text-align:left;min-height:1.4em}
+.chip-row{min-width:0}
+.chip-check{position:relative;justify-content:center;min-height:40px;padding:0 4px;flex:1;cursor:pointer;transition:background var(--t-fast),border-color var(--t-fast),color var(--t-fast)}
+.chip-check input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.chip-check:has(input:checked){background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent);font-weight:800}
+.field .seg{display:flex;width:100%}.field .seg button{flex:1}

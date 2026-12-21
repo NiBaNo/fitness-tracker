@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="ca">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/styles.css">
-  <link rel="stylesheet" href="/css/design.css?v=20261224">
+  <link rel="stylesheet" href="/css/design.css?v=20261225">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="./manifest.webmanifest">
 </head>
@@ -65,7 +65,7 @@
         </div>
       </div>
 
-      <nav class="main-nav" aria-label="Navegación principal">
+      <nav class="main-nav" aria-label="Navegació principal">
         <button class="nav-item active" data-view="dashboard"><span class="nav-icon"><svg class="ic"><use href="#i-home"/></svg></span> Inicio</button>
         <button class="nav-item" data-view="calendar"><span class="nav-icon"><svg class="ic"><use href="#i-calendar"/></svg></span> Calendario</button>
         <button class="nav-item" data-view="routines"><span class="nav-icon"><svg class="ic"><use href="#i-list"/></svg></span> Rutinas</button>
@@ -84,7 +84,7 @@
 
     <main class="main-content">
       <header class="topbar">
-        <button id="mobile-menu" class="icon-btn mobile-only" aria-label="Abrir menú"><svg class="ic"><use href="#i-list"/></svg></button>
+        <button id="mobile-menu" class="icon-btn mobile-only" aria-label="Obrir el menú"><svg class="ic"><use href="#i-list"/></svg></button>
         <div>
           <p class="eyebrow" id="page-eyebrow">OVERVIEW</p>
           <h2 id="page-title">Inicio</h2>
@@ -92,7 +92,7 @@
         <div class="topbar-actions">
           <span id="today-label" class="date-pill"></span>
           <button id="quick-workout-btn" class="primary-btn compact"><svg class="ic"><use href="#i-plus"/></svg><span>Entrenamiento</span></button>
-          <button id="logout-btn-m" class="icon-btn mobile-logout" aria-label="Cerrar sesión"><svg class="ic"><use href="#i-logout"/></svg></button>
+          <button id="logout-btn-m" class="icon-btn mobile-logout" aria-label="Tancar sessió"><svg class="ic"><use href="#i-logout"/></svg></button>
         </div>
       </header>
 
@@ -103,7 +103,7 @@
       <section id="view-profile" class="page-view"></section>
     </main>
 
-  <nav class="bottom-nav" id="bottom-nav" aria-label="Navegación principal">
+  <nav class="bottom-nav" id="bottom-nav" aria-label="Navegació principal">
     <button class="nav-item active" data-view="dashboard"><svg class="ic"><use href="#i-home"/></svg><span>Inicio</span></button>
     <button class="nav-item" data-view="calendar"><svg class="ic"><use href="#i-calendar"/></svg><span>Calendario</span></button>
     <button class="nav-item" data-view="routines"><svg class="ic"><use href="#i-list"/></svg><span>Rutinas</span></button>
@@ -116,13 +116,14 @@
 
   <script src="/tests/harness/stub.js"></script>
   <script src="/js/config.js"></script>
-  <script src="/js/app.js?v=20261223"></script>
+  <script src="/js/app.js?v=20261225"></script>
   <script type="module" src="/js/training.js?v=20261224"></script>
-  <script type="module" src="/js/routines.js?v=20261223"></script>
+  <script type="module" src="/js/routines.js?v=20261225"></script>
   <script type="module" src="/js/export.js?v=20261223"></script>
   <script type="module" src="/js/calendar.js?v=20261223"></script>
-  <script type="module" src="/js/progress.js?v=20261223"></script>
+  <script type="module" src="/js/progress.js?v=20261225"></script>
   <script type="module" src="/js/dashboard.js?v=20261223"></script>
+<script>(function(){var f=function(){document.documentElement.style.setProperty("--vh",(window.innerHeight*0.01)+"px")};f();addEventListener("resize",f);addEventListener("orientationchange",f)})();</script>
 <script src="/tests/harness/probe.js"></script>
 </body>
 </html>

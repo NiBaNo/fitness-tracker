@@ -25,6 +25,13 @@
     { id: 'x5', routine_id: 'r1', exercise_id: 'e5', exercise_order: 4, target_sets: 3, target_duration_seconds: 45, rest_seconds: 60, exercises: ex[4] },
   ];
   const sched = [{ id: 'sc1', user_id: uid, routine_id: 'r1', workout_date: iso(today), status: 'scheduled', routines: { name: 'Empenta A', color: '#b7f36b' } }, { id: 'sc2', user_id: uid, routine_id: 'r2', workout_date: ago(-2), status: 'scheduled', routines: { name: 'Tracció B', color: '#6ea8ff' } }];
+  if (new URLSearchParams(location.search).get('long')) {
+    routines[0].name = 'Entrenament complet de tren superior i inferior amb core avançat';
+    routines[0].description = 'Descripció molt llarga '.repeat(8);
+    ex[0].name = 'Press de banca inclinat amb manuelles i agafada neutra alternada'; ex[1].name = new URLSearchParams(location.search).get('long') === '2' ? 'Dominades supinades amb pes addicional i agafada ampla' : 'Dominades_supinades_amb_pes_addicional_sense_espais_al_nom';
+    sessions.forEach((s) => { s.routine_name_snapshot = routines[0].name + ' ' + s.id; });
+    meas.forEach((m, i) => { m.weight_kg = 123.456 + i; });
+  }
   const data = { profiles: { id: uid, name: 'Nil', height_cm: 180 }, routines, exercises: ex, routine_exercises: re, scheduled_workouts: sched, body_measurements: meas, workout_sessions: sessions, workout_recurrences: [], workout_sets: sets };
   const builder = (table) => {
     let single = false;
