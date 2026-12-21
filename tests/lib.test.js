@@ -4,6 +4,8 @@ import { prefillSets, describeLast, isSetFilled, draftToSetRows, createDraft, no
 import { newItem, itemFromRow, moveItem, removeItem, addExercises, validateRoutine, itemsToPayload, routineHasHistory, buildExerciseRow } from '../js/lib/routines.js';
 import { csvCell, toCSV, crc32, utf8, zipStore, buildExportFiles } from '../js/lib/export.js';
 import { buildReport, reportHTML } from '../js/lib/report.js';
+import { entriesForDate, cancelOps, moveOps, editOps, endRecurrencePatch, streak, addDays } from '../js/lib/calendar.js';
+import { buildReads, exerciseReport, periodStart, weightAverages, bodyWeightAt } from '../js/lib/history.js';
 import { Stopwatch, SessionTimers, formatClock } from '../js/lib/timers.js';
 
 let pass = 0, fail = 0;
@@ -195,6 +197,48 @@ eq([rep.sessions, rep.usableSets, rep.excludedSets, rep.volumeKg, rep.totalSecon
 eq([rep.weight.first, rep.weight.last], [72, 71], 'informe: pes corporal');
 eq(rep.exercises.find((e) => e.name === 'Plancha').maxSeconds, 45, 'informe: temps');
 eq(reportHTML(rep).includes('Dominades &lt;b&gt;'), true, 'informe: HTML escapat');
+
+// --- Calendari ----------------------------------------------------------------
+const rec = { id: 'R1', routine_id: 'r1', weekdays: [1, 3], start_date: '2026-12-01', end_date: null, notes: null };
+// 2026-12-07 és dilluns
+eq(entriesForDate('2026-12-07', [], [rec]).length, 1, 'recurrència genera ocurrència virtual');
+eq(entriesForDate('2026-12-08', [], [rec]).length, 0, 'dimarts sense ocurrència');
+eq(entriesForDate('2026-11-30', [], [rec]).length, 0, 'abans de l\'inici no hi ha ocurrència');
+const two = [{ id: 'a', workout_date: '2026-12-07', routine_id: 'x', status: 'scheduled', start_time: '18:00' }, { id: 'b', workout_date: '2026-12-07', routine_id: 'y', status: 'scheduled', start_time: '08:00' }];
+eq(entriesForDate('2026-12-07', two, []).map((e) => e.id), ['b', 'a'], 'diverses sessions el mateix dia, ordenades per hora');
+eq(entriesForDate('2026-12-07', [{ id: 'c', workout_date: '2026-12-07', recurrence_id: 'R1', routine_id: 'r1', status: 'cancelled' }], [rec]).length, 0, 'ocurrència cancel·lada no reapareix');
+eq(entriesForDate('2026-12-07', [{ id: 'c', workout_date: '2026-12-07', recurrence_id: 'R1', routine_id: 'r1', status: 'scheduled' }], [rec]).length, 1, 'ocurrència materialitzada no es duplica');
+const v = entriesForDate('2026-12-07', [], [rec])[0];
+eq(cancelOps('u', v).ops[0].row.status, 'cancelled', 'cancel·lar virtual = fila cancel·lada');
+eq(cancelOps('u', { id: 'a', status: 'scheduled', recurrence_id: null }).ops[0].op, 'delete', 'cancel·lar puntual = esborrar');
+eq(cancelOps('u', { id: 'a', status: 'completed' }).error !== undefined, true, 'una completada no es cancel·la');
+let mv = moveOps('u', v, '2026-12-09');
+eq(mv.ops.map((o) => o.op + ':' + (o.row?.status ?? '') + ':' + o.row?.workout_date), ['insert:cancelled:2026-12-07', 'insert:scheduled:2026-12-09'], 'moure virtual: amaga original i crea la nova');
+eq(mv.ops[1].row.recurrence_id, null, 'la còpia moguda ja no pertany a la recurrència');
+eq(moveOps('u', { id: 'a', status: 'scheduled', workout_date: '2026-12-07', recurrence_id: null }, '2026-12-10').ops, [{ op: 'update', id: 'a', patch: { workout_date: '2026-12-10', start_time: null } }], 'moure puntual = update');
+eq(moveOps('u', { id: 'a', status: 'completed', workout_date: '2026-12-07' }, '2026-12-10').error !== undefined, true, 'una completada no es mou');
+eq(editOps('u', v, { routine_id: 'r2' }).ops[0].row.routine_id, 'r2', 'editar virtual crea excepció');
+eq(endRecurrencePatch('2026-12-15'), { end_date: '2026-12-14' }, 'acabar recurrència');
+eq(streak('2026-12-10', [{ workout_date: '2026-12-07', status: 'completed', routine_id: 'r1' }, { workout_date: '2026-12-09', status: 'completed', routine_id: 'r1' }], [], [{ workout_date: '2026-12-07' }, { workout_date: '2026-12-09' }]), 2, 'ratxa ignora dies lliures');
+eq(streak('2026-12-10', [{ workout_date: '2026-12-07', status: 'scheduled', routine_id: 'r1' }, { workout_date: '2026-12-09', status: 'completed', routine_id: 'r1' }], [], [{ workout_date: '2026-12-09' }]), 1, 'ratxa es trenca per un dia planificat no fet');
+
+// --- Historial ----------------------------------------------------------------
+const hEx = [{ id: 'e1', name: 'Curl', tracking_type: 'external' }, { id: 'e2', name: 'Dominades', tracking_type: 'bodyweight' }];
+const hSess = ['2026-10-01', '2026-10-08', '2026-10-15', '2026-10-22', '2026-11-05', '2026-11-12'].map((d, i) => ({ id: 's' + i, workout_date: d }));
+const hSets = hSess.map((s, i) => ({ session_id: s.id, exercise_id: 'e1', set_number: 1, weight: 10, reps: 10 }))
+  .concat(hSess.map((s, i) => ({ session_id: s.id, exercise_id: 'e2', set_number: 1, weight: 72, reps: 5 + (i === 2 ? 1 : 0) })));
+const reads = buildReads(hSets, hSess, hEx, [{ measurement_date: '2026-10-01', weight_kg: 72 }]);
+eq(reads.length, 12, 'buildReads');
+const rep1 = exerciseReport(reads, 'e1');
+eq([rep1.sessions.length, rep1.stagnation.status, rep1.totals.volumeKg], [6, 'stable', 600], 'informe d\'exercici estable');
+const rep2 = exerciseReport(reads, 'e2');
+eq(rep2.prs.map((p) => p.kind), ['max_reps'], 'PR de repeticions amb pes corporal');
+eq(rep2.totals.volumeKg, 0, 'pes corporal no té volum en kg');
+eq(exerciseReport(reads, 'e1', '2026-11-01').sessions.length, 2, 'filtre per període');
+eq(periodStart('4w', '2026-12-21'), '2026-11-23', 'inici de període');
+eq(bodyWeightAt('2026-10-05', [{ measurement_date: '2026-10-01', weight_kg: 72 }, { measurement_date: '2026-11-30', weight_kg: 70 }]), 72, 'pes corporal més proper');
+const wa = weightAverages([{ measurement_date: '2026-12-20', weight_kg: 70 }, { measurement_date: '2026-12-18', weight_kg: 72 }, { measurement_date: '2026-10-01', weight_kg: 74 }], '2026-12-21');
+eq([wa.last7, wa.last30, Math.round(wa.all * 100) / 100, wa.n], [71, 71, 72, 3], 'mitjanes de pes');
 
 print(`${pass} proves OK, ${fail} fallides`);
 if (fail) throw new Error('hi ha proves fallides');
