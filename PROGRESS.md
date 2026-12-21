@@ -9,7 +9,7 @@ Branca: `ft-2.0`. Aquest document es manté actualitzat a cada fase.
 | 0 | Branca, backup verificat, registre | Completada |
 | 1 | Migracions versionades + rollback + proves RLS (només fitxers) | Escrita, NO aplicada a producció |
 | 2 | Eliminar nutrició del frontend, modularitzar JS | Nutrició eliminada; modularització pendent |
-| 3 | Rutines i exercicis (CRUD complet, drawer apilat) | Pendent |
+| 3 | Rutines i exercicis (CRUD complet, drawer apilat) | Escrita (`js/routines.js`), pendent de prova al navegador amb esquema 2.0 |
 | 4 | Pantalla d'entrenament i temporitzadors | Escrita (`js/training.js`), pendent de prova al navegador amb esquema 2.0 |
 | 5 | Historial, calendari, pes corporal | Pendent |
 | 6 | Dashboard i estadístiques | Pendent |
@@ -74,3 +74,12 @@ Branca: `ft-2.0`. Aquest document es manté actualitzat a cada fase.
 - `js/training.js`: 3 temporitzadors (total, descans, exercici) amb inicia/pausa/reprèn/reinicia, persistits a l'esborrany (es poden reprendre sessions interrompudes), registre automàtic del temps en exercicis temporitzats, marca d'escalfament per sèrie, descans real desat a `rest_seconds`, durada neta a `workout_sessions.duration_seconds`, nom de la rutina congelat.
 - **Compatibilitat:** el mòdul només substitueix l'entrenament antic si detecta l'esquema 2.0 (`tracking_type_snapshot`). Sense migració, l'app es comporta com abans.
 - Pendent: prova manual al navegador (no hi ha Node/navegador automatitzat en aquest entorn) un cop aplicada la migració en un entorn de prova.
+
+## Fase 3 — rutines i exercicis (escrita, no provada al navegador)
+
+- `js/lib/routines.js` (21 proves): reordenar, treure, afegir sense duplicar, validació, payload de `save_routine`, regla d'historial, validació d'exercicis (nom únic, secundaris nets).
+- `js/routines.js`: llista amb entrenar/editar/duplicar/programar/arxivar/restaurar/eliminar (només sense historial); editor amb ↑↓× i desar atòmic (`save_routine`); selector d'exercicis amb cerca i filtre; creació/edició d'exercici en **capes apilades** (el formulari de la rutina es conserva); gestor d'exercicis (arxivar/restaurar, mai eliminar).
+- Corregit: el botó × d'un exercici de la rutina no feia res; el desar ja no és DELETE+INSERT sense transacció.
+- `js/schema.js`: sonda l'esquema; sense migració, tot continua amb el codi antic.
+- **Error corregit també a l'app actual:** `workout_sets` es carregava sense paginar i PostgREST talla a 1.000 files (l'historial en té 1.109): les estadístiques ignoraven sèries en silenci. Ara es pagina (`fetchAllSets`).
+- Decisió: arxivar una rutina no toca les programacions pendents ni les completades. Les rutines no tenen ordre propi (no hi ha columna d'ordre; es pot afegir en una futura migració).

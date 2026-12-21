@@ -259,6 +259,16 @@ function switchView(view){
   if(view==="profile") renderProfile();
 }
 
+// PostgREST limita cada resposta a 1.000 files: es pagina perquè les estadístiques no perdin sèries.
+async function fetchAllSets(uid){
+  const PAGE=1000, rows=[];
+  for(let from=0;;from+=PAGE){
+    const {data,error}=await db.from("workout_sets").select("*").eq("user_id",uid).order("created_at").order("id").range(from,from+PAGE-1);
+    if(error) return {data:rows.length?rows:null,error};
+    rows.push(...data);
+    if(data.length<PAGE) return {data:rows,error:null};
+  }
+}
 async function loadBaseData(){
   const uid=state.user.id;
   const [p,r,e,s,m,w,w2,ws] = await Promise.all([
@@ -269,7 +279,7 @@ async function loadBaseData(){
     db.from("body_measurements").select("*").eq("user_id",uid).order("measurement_date"),
     db.from("workout_sessions").select("*").eq("user_id",uid).order("workout_date"),
     db.from("workout_recurrences").select("*, routines(name,color)").eq("user_id",uid).order("start_date"),
-    db.from("workout_sets").select("*").eq("user_id",uid).order("created_at")
+    fetchAllSets(uid)
   ]);
   if(p.error) console.error(p.error); state.profile=p.data;
   state.routines=r.data||[]; state.exercises=e.data||[]; state.scheduled=s.data||[];

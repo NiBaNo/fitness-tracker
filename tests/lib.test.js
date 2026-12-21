@@ -1,6 +1,7 @@
 import { interpretSet, volumeKg, estimated1RM } from '../js/lib/tracking.js';
 import { detectPRs, stagnation, muscleDistribution, summarizeSession, performanceScore } from '../js/lib/stats.js';
 import { prefillSets, describeLast, isSetFilled, draftToSetRows, createDraft, normalizeDraft } from '../js/lib/workout.js';
+import { newItem, itemFromRow, moveItem, removeItem, addExercises, validateRoutine, itemsToPayload, routineHasHistory, buildExerciseRow } from '../js/lib/routines.js';
 import { Stopwatch, SessionTimers, formatClock } from '../js/lib/timers.js';
 
 let pass = 0, fail = 0;
@@ -131,6 +132,34 @@ eq(interpretSet(rows[1], tm).seconds, 40, 'ronda: temps');
 eq(interpretSet(rows[0], ext).loadKg, 22, 'ronda: pes');
 eq(normalizeDraft(JSON.parse(JSON.stringify(draft))).exercises.length, 4, 'esborrany recuperable');
 eq(normalizeDraft({ v: 1 }), null, 'esborrany antic descartat');
+
+// --- Rutines i exercicis -------------------------------------------------------
+const A = newItem({ id: 'a', name: 'A', tracking_type: 'external' }), B = newItem({ id: 'b', name: 'B', tracking_type: 'timed' }), C = newItem({ id: 'c', name: 'C' });
+const L = [A, B, C];
+eq(moveItem(L, 1, -1).map((x) => x.exercise_id), ['b', 'a', 'c'], 'moure amunt');
+eq(moveItem(L, 2, 1).map((x) => x.exercise_id), ['a', 'b', 'c'], 'moure avall a l\'últim no fa res');
+eq(moveItem(L, 0, -1).map((x) => x.exercise_id), ['a', 'b', 'c'], 'moure amunt al primer no fa res');
+eq(L.map((x) => x.exercise_id), ['a', 'b', 'c'], 'moure no muta l\'original');
+eq(removeItem(L, 1).map((x) => x.exercise_id), ['a', 'c'], 'treure exercici');
+eq(addExercises(L, [{ id: 'a', name: 'A' }, { id: 'd', name: 'D' }]).map((x) => x.exercise_id), ['a', 'b', 'c', 'd'], 'afegir sense duplicar');
+eq(validateRoutine('', L).length, 1, 'nom obligatori');
+eq(validateRoutine('Ok', L), [], 'rutina vàlida');
+const bad = [{ ...A, target_reps_min: '12', target_reps_max: '8' }, { ...B, target_sets: '0' }];
+eq(validateRoutine('Ok', bad).length, 2, 'rang de reps i sèries invàlids');
+const pl = itemsToPayload([{ ...A, target_reps_min: '8', target_reps_max: '12', target_weight: '20.5', rest_seconds: '90' }, { ...B, target_duration_seconds: '45', target_reps_min: '9' }]);
+eq([pl[0].target_reps_min, pl[0].target_weight, pl[0].rest_seconds, pl[0].target_duration_seconds], [8, 20.5, 90, null], 'payload extern');
+eq([pl[1].target_duration_seconds, pl[1].target_reps_min, pl[1].target_weight], [45, null, null], 'payload temporitzat: durada, sense reps');
+eq(itemFromRow({ exercise_id: 'x', exercises: { name: 'X', tracking_type: 'timed' }, target_sets: 4, target_reps_min: null }).trackingType, 'timed', 'itemFromRow');
+eq(routineHasHistory('r1', [{ routine_id: 'r1' }], []), true, 'rutina amb sessions té historial');
+eq(routineHasHistory('r1', [], [{ routine_id: 'r1', status: 'completed' }]), true, 'rutina amb programació completada té historial');
+eq(routineHasHistory('r1', [], [{ routine_id: 'r1', status: 'scheduled' }, { routine_id: 'r1', status: 'cancelled' }]), false, 'programacions no completades no bloquegen');
+let ex1 = buildExerciseRow({ name: ' Remo ', tracking_type: 'external', muscle_group: 'back', muscles_secondary: ['biceps', 'back', 'xx'] }, 'u1', []);
+eq(ex1.errors, [], 'exercici vàlid');
+eq([ex1.row.name, ex1.row.muscles_secondary, ex1.row.primary_muscle, ex1.row.is_system], ['Remo', ['biceps'], 'Esquena', false], 'fila exercici: secundaris nets i text antic');
+eq(buildExerciseRow({ name: 'remo', tracking_type: 'external' }, 'u1', [{ id: 'z', name: 'Remo' }]).errors.length, 1, 'nom duplicat (sense distingir majúscules)');
+eq(buildExerciseRow({ name: 'remo', tracking_type: 'external' }, 'u1', [{ id: 'z', name: 'Remo', archived_at: '2026-01-01' }]).errors, [], 'un arxivat no bloqueja el nom');
+eq(buildExerciseRow({ id: 'z', name: 'Remo', tracking_type: 'external' }, 'u1', [{ id: 'z', name: 'Remo' }]).errors, [], 'editar-se a si mateix és vàlid');
+eq(buildExerciseRow({ name: 'X', tracking_type: 'raro' }, 'u1', []).errors.length, 1, 'tipus invàlid');
 
 print(`${pass} proves OK, ${fail} fallides`);
 if (fail) throw new Error('hi ha proves fallides');

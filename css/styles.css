@@ -422,3 +422,21 @@ textarea{resize:vertical;min-height:90px}
 .set-kind.is-warmup{background:rgba(255,184,76,.14);border-color:rgba(255,184,76,.45);color:#ffb84c}
 .training-row-actions{display:flex;gap:8px;justify-content:space-between}
 .training-timer-wrap .small-btn{margin-top:6px}
+
+/* Fitness Tracker 2.0: rutines, capes apilades i selector d'exercicis */
+.layer-backdrop{z-index:1200}
+.head-actions{display:flex;gap:8px;flex-wrap:wrap}
+.routine-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.small-btn.danger{color:#ff7a7a;border-color:rgba(255,122,122,.4)}
+.archived-box{margin-top:18px}.archived-box summary{cursor:pointer;color:var(--muted);font-size:11px;margin-bottom:10px}
+.rx-item{border:1px solid var(--border);border-radius:12px;padding:10px 12px;background:rgba(255,255,255,.02)}
+.rx-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}.rx-head strong{flex:1;font-size:12px}
+.rx-tools{display:flex;gap:4px}.rx-tools .icon-btn:disabled{opacity:.3}
+.chip{font-size:8px;padding:3px 7px;border-radius:99px;border:1px solid var(--border);color:var(--muted);white-space:nowrap}
+.rx-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:8px}
+.mini-field{display:block}.mini-field input{width:100%;padding:8px;font-size:12px}
+.picker-tools{display:grid;grid-template-columns:1fr 150px;gap:8px;margin-bottom:10px}
+.exercise-list{display:grid;gap:6px;max-height:50vh;overflow:auto}
+.exercise-option{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px;border:1px solid var(--border);border-radius:10px;cursor:pointer}
+.exercise-option small{display:block;color:var(--muted);font-size:9px;margin-top:2px}
+.chip-row{display:flex;flex-wrap:wrap;gap:6px}.chip-check{display:flex;align-items:center;gap:5px;font-size:10px;padding:5px 9px;border:1px solid var(--border);border-radius:99px}

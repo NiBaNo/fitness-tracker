@@ -2,19 +2,11 @@
 // només si l'esquema 2.0 és present a Supabase; si no, l'app continua amb la versió antiga.
 import { SessionTimers, formatClock } from './lib/timers.js';
 import { TRACKING_TYPES } from './lib/tracking.js';
+import { checkSchema } from './schema.js';
 import { createDraft, normalizeDraft, draftKey, draftToSetRows, isSetFilled, emptySet } from './lib/workout.js';
 
 const legacyOpenTraining = window.openTraining;
 const legacyResume = window.resumeActiveWorkout;
-let schemaReady = null; // null = sense comprovar
-
-async function checkSchema() {
-  if (schemaReady !== null) return schemaReady;
-  const { error } = await db.from('workout_sets').select('tracking_type_snapshot').limit(1);
-  schemaReady = !error;
-  if (!schemaReady) console.info('[FT2] Esquema 2.0 no detectat: es manté l\'entrenament antic.');
-  return schemaReady;
-}
 
 const beep = () => { try { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; const c = new C(), o = c.createOscillator(), g = c.createGain(); o.frequency.value = 880; g.gain.value = .08; o.connect(g); g.connect(c.destination); o.start(); setTimeout(() => { o.stop(); c.close(); }, 180); } catch (e) { /* sense so */ } };
 
