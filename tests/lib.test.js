@@ -1,5 +1,6 @@
 import { interpretSet, volumeKg, estimated1RM } from '../js/lib/tracking.js';
 import { detectPRs, stagnation, muscleDistribution, summarizeSession, performanceScore } from '../js/lib/stats.js';
+import { prefillSets, describeLast, isSetFilled, draftToSetRows, createDraft, normalizeDraft } from '../js/lib/workout.js';
 import { Stopwatch, SessionTimers, formatClock } from '../js/lib/timers.js';
 
 let pass = 0, fail = 0;
@@ -93,6 +94,43 @@ const snap = JSON.parse(JSON.stringify(st.snapshot())); t = 9000;
 const st2 = new SessionTimers(clock).restore(snap);
 eq(st2.total.seconds, 9, 'restaura una sessió interrompuda i continua comptant');
 eq(formatClock(65), '01:05', 'format mm:ss'); eq(formatClock(3725), '1:02:05', 'format h:mm:ss');
+
+// --- Entrenament: valors per defecte i conversió a files ------------------------
+const last = [{ weight: 10, reps: 12, set_kind: 'working' }, { weight: 10, reps: 10 }, { weight: 0, reps: 0 }];
+let pf = prefillSets(ext, last, 4);
+eq(pf.map((x) => [x.weight, x.reps]), [['10', '12'], ['10', '10'], ['10', '10'], ['10', '10']], 'prefill: usa l\'última sèrie vàlida quan en falten');
+eq(prefillSets(bw, [{ weight: 35, reps: 12 }], 1)[0], { kind: 'working', weight: '', reps: '12', seconds: '', added: '', assist: '', rest: '', completed: false }, 'prefill: no copia el pes antic descartat');
+eq(prefillSets(tm, [{ weight: 0, reps: 45 }], 1)[0].seconds, '45', 'prefill temporitzat');
+eq(prefillSets(ext, [], 3).every((x) => x.weight === '' && x.reps === ''), true, 'prefill sense historial buit');
+eq(prefillSets(ext, [{ weight: 50, reps: 5, set_kind: 'warmup' }, { weight: 20, reps: 8 }], 1)[0].weight, '20', 'prefill ignora l\'escalfament');
+eq(describeLast(ext, [{ weight: 10, reps: 12 }, { weight: 12, reps: 8 }]), '10 kg × 12 · 12 kg × 8', 'text última sessió');
+eq(isSetFilled('external', { weight: '10', reps: '5' }), true, 'sèrie plena extern');
+eq(isSetFilled('external', { weight: '', reps: '5' }), false, 'extern sense pes no és plena');
+eq(isSetFilled('bodyweight', { reps: '8' }), true, 'pes corporal només reps');
+eq(isSetFilled('timed', { seconds: '0' }), false, 'temps 0 no és ple');
+const item = (id, type, o = {}) => ({ exercise_id: id, target_sets: 2, exercises: { name: id, tracking_type: type }, ...o });
+const draft = createDraft({ routine: { id: 'r1', name: 'Pit' }, items: [item('e1', 'external'), item('e2', 'timed'), item('e3', 'bodyweight_added'), item('e4', 'assisted')], workoutDate: '2026-12-21', now: 1000, lastByExercise: { e1: [{ weight: 20, reps: 10 }] } });
+eq([draft.exercises[0].sets[0].weight, draft.exercises[0].lastText], ['20', '20 kg × 10'], 'esborrany prefilla per exercici');
+const d = draft.exercises;
+d[0].sets[0] = { ...d[0].sets[0], weight: '22', reps: '8', completed: true, rest: '75' };
+d[0].sets[1] = { ...d[0].sets[1], completed: false };
+d[1].sets[0] = { ...d[1].sets[0], seconds: '40', completed: true };
+d[2].sets[0] = { ...d[2].sets[0], reps: '6', added: '10', completed: true };
+d[2].sets[1] = { ...d[2].sets[1], reps: '5', completed: true, kind: 'warmup' };
+d[3].sets[0] = { ...d[3].sets[0], reps: '5', assist: '20', completed: true };
+const rows = draftToSetRows(draft, 'u1', 's1');
+eq(rows.length, 5, 'només sèries completades i plenes');
+eq([rows[0].weight, rows[0].reps, rows[0].tracking_type_snapshot, rows[0].rest_seconds, rows[0].set_number], [22, 8, 'external', 75, 1], 'fila extern');
+eq([rows[1].duration_seconds, rows[1].reps, rows[1].weight], [40, null, null], 'fila temporitzada: només durada');
+eq([rows[2].added_weight_kg, rows[2].weight, rows[2].set_kind], [10, null, 'working'], 'fila llast afegit');
+eq(rows[3].set_kind, 'warmup', 'escalfament marcat');
+eq([rows[4].assistance_kg, rows[4].tracking_type_snapshot], [20, 'assisted'], 'fila assistida');
+eq(rows.every((r) => r.user_id === 'u1' && r.session_id === 's1'), true, 'user i sessió');
+// Les files escrites es llegeixen igual que es van registrar (viatge d'anada i tornada)
+eq(interpretSet(rows[1], tm).seconds, 40, 'ronda: temps');
+eq(interpretSet(rows[0], ext).loadKg, 22, 'ronda: pes');
+eq(normalizeDraft(JSON.parse(JSON.stringify(draft))).exercises.length, 4, 'esborrany recuperable');
+eq(normalizeDraft({ v: 1 }), null, 'esborrany antic descartat');
 
 print(`${pass} proves OK, ${fail} fallides`);
 if (fail) throw new Error('hi ha proves fallides');

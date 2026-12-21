@@ -10,7 +10,7 @@ Branca: `ft-2.0`. Aquest document es manté actualitzat a cada fase.
 | 1 | Migracions versionades + rollback + proves RLS (només fitxers) | Escrita, NO aplicada a producció |
 | 2 | Eliminar nutrició del frontend, modularitzar JS | Nutrició eliminada; modularització pendent |
 | 3 | Rutines i exercicis (CRUD complet, drawer apilat) | Pendent |
-| 4 | Pantalla d'entrenament i temporitzadors | Pendent |
+| 4 | Pantalla d'entrenament i temporitzadors | Escrita (`js/training.js`), pendent de prova al navegador amb esquema 2.0 |
 | 5 | Historial, calendari, pes corporal | Pendent |
 | 6 | Dashboard i estadístiques | Pendent |
 | 7 | Exportació CSV/PDF, QA, README | Pendent |
@@ -67,3 +67,10 @@ Branca: `ft-2.0`. Aquest document es manté actualitzat a cada fase.
 - Classificació dels 62 exercicis revisada: `docs/CLASSIFICACIO_EXERCICIS.md`. S'ha afegit el grup `forearms` a la migració.
 - Decisió: no es crearà branca de Supabase. Les proves RLS (`supabase/tests/rls_tests.sql`) i el rollback queden **sense executar**;
   s'han d'executar en un entorn de prova abans d'aplicar la migració a producció.
+
+## Fase 4 — pantalla d'entrenament (escrita, no provada al navegador)
+
+- `js/lib/workout.js`: esborrany v2 (clau `fitness-active-workout-v2-<uid>`), valors per defecte **per exercici** (última sessió on es va fer, qualsevol rutina), conversió a files segons modalitat. 60 proves OK.
+- `js/training.js`: 3 temporitzadors (total, descans, exercici) amb inicia/pausa/reprèn/reinicia, persistits a l'esborrany (es poden reprendre sessions interrompudes), registre automàtic del temps en exercicis temporitzats, marca d'escalfament per sèrie, descans real desat a `rest_seconds`, durada neta a `workout_sessions.duration_seconds`, nom de la rutina congelat.
+- **Compatibilitat:** el mòdul només substitueix l'entrenament antic si detecta l'esquema 2.0 (`tracking_type_snapshot`). Sense migració, l'app es comporta com abans.
+- Pendent: prova manual al navegador (no hi ha Node/navegador automatitzat en aquest entorn) un cop aplicada la migració en un entorn de prova.
