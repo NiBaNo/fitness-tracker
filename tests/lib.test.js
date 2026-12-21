@@ -240,5 +240,9 @@ eq(bodyWeightAt('2026-10-05', [{ measurement_date: '2026-10-01', weight_kg: 72 }
 const wa = weightAverages([{ measurement_date: '2026-12-20', weight_kg: 70 }, { measurement_date: '2026-12-18', weight_kg: 72 }, { measurement_date: '2026-10-01', weight_kg: 74 }], '2026-12-21');
 eq([wa.last7, wa.last30, Math.round(wa.all * 100) / 100, wa.n], [71, 71, 72, 3], 'mitjanes de pes');
 
+// --- Tendència amb moltes repeticions ----------------------------------------------------
+near(performanceScore({ type: 'external', loadKg: 10, reps: 20 }), 10 * (1 + 20 / 30), 'score extern sense límit de reps');
+eq(exerciseReport(buildReads([{ session_id: 's0', exercise_id: 'e1', set_number: 1, weight: 10, reps: 20 }], [{ id: 's0', workout_date: '2026-10-01' }], hEx, []), 'e1').sessions.length, 1, 'sessions amb >12 reps no desapareixen');
+
 print(`${pass} proves OK, ${fail} fallides`);
 if (fail) throw new Error('hi ha proves fallides');

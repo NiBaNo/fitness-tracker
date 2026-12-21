@@ -11,8 +11,8 @@ Branca: `ft-2.0`. Aquest document es manté actualitzat a cada fase.
 | 2 | Eliminar nutrició del frontend, modularitzar JS | Nutrició eliminada; modularització pendent |
 | 3 | Rutines i exercicis (CRUD complet, drawer apilat) | Escrita (`js/routines.js`), pendent de prova al navegador amb esquema 2.0 |
 | 4 | Pantalla d'entrenament i temporitzadors | Escrita (`js/training.js`), pendent de prova al navegador amb esquema 2.0 |
-| 5 | Historial, calendari, pes corporal | Pendent (el calendari ja admet diverses sessions/dia a l'esquema; falta la UI) |
-| 6 | Dashboard i estadístiques | Lògica feta i provada (`stats.js`); falta la UI |
+| 5 | Historial, calendari, pes corporal | Escrita (`calendar.js`, `progress.js`), pendent de prova al navegador |
+| 6 | Dashboard i estadístiques | Escrita (`dashboard.js`, `progress.js`), pendent de prova al navegador |
 | 7 | Exportació CSV/PDF, QA, README | Exportació feta; QA al navegador i README pendents |
 
 ## Autoritzacions pendents (NO aplicat a Supabase)
@@ -98,3 +98,11 @@ Branca: `ft-2.0`. Aquest document es manté actualitzat a cada fase.
 3. UI de dashboard i estadístiques per exercici/múscul amb selector de període (la lògica ja existeix).
 4. Calendari amb diverses sessions per dia, moure/recurrències; CRUD del pes corporal amb mitjanes.
 5. Modularitzar la resta d'`app.js` i treure `translateTree`/MutationObserver; actualitzar README i `docs/METODOLOGIA.md`.
+
+## Fases 5 i 6 — escrites (no provades al navegador)
+
+- `js/lib/calendar.js` (programacions concretes + recurrents, diverses sessions/dia, moure/editar/cancel·lar com a operacions pures, ratxa) i `js/lib/history.js` (lectura de sèries, informe per exercici, mitjanes de pes). 124 proves.
+- `js/calendar.js`: graella mensual amb punts de color, vista de dia amb Començar/Moure/Editar/Eliminar, «aquest i els següents», gestor de recurrències. Una programació completada no es pot moure ni eliminar (també al trigger de la BD).
+- `js/dashboard.js`: avui (diverses sessions), ratxa, volum només pes extern, músculs 30 d, rècords recents, avisos prudents, evolució del pes.
+- `js/progress.js`: pestanyes Exercicis (PR, tendència, estancament), Músculs (1,0/0,5), Pes i mesures (CRUD + mitjanes 7/30 d/total), Historial (detall de sessió amb valor original i interpretat).
+- Corregit durant la revisió: sessions amb >12 repeticions no sortien al gràfic (el 1RM no es calcula per >12; la tendència sí).

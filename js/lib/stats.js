@@ -8,7 +8,8 @@ export const SECONDARY_WEIGHT = 0.5;
 /** Mètrica "de rendiment" d'una sèrie segons la modalitat; com més gran, millor. */
 export function performanceScore(r) {
   switch (r.type) {
-    case 'external': return estimated1RM(r.loadKg, r.reps) ?? null;
+    // Tendència: Epley sense límit de repeticions (el rècord d'1RM sí que el té, vegeu detectPRs).
+    case 'external': return r.loadKg && r.reps ? r.loadKg * (1 + r.reps / 30) : null;
     case 'bodyweight': return r.reps ?? null;
     case 'bodyweight_added': return r.loadKg ? r.loadKg + r.reps / 100 : (r.reps ?? null);
     case 'assisted': return r.reps ? -(r.loadKg ?? 0) + r.reps / 100 : null; // menys ajuda = millor

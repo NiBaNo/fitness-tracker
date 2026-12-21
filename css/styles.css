@@ -440,3 +440,23 @@ textarea{resize:vertical;min-height:90px}
 .exercise-option{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px;border:1px solid var(--border);border-radius:10px;cursor:pointer}
 .exercise-option small{display:block;color:var(--muted);font-size:9px;margin-top:2px}
 .chip-row{display:flex;flex-wrap:wrap;gap:6px}.chip-check{display:flex;align-items:center;gap:5px;font-size:10px;padding:5px 9px;border:1px solid var(--border);border-radius:99px}
+
+/* Fitness Tracker 2.0: calendari, gràfics i pestanyes */
+.cal-dots{display:flex;gap:3px;margin-top:3px;flex-wrap:wrap}.cal-dots i{width:7px;height:7px;border-radius:50%;display:block}
+.day-entry{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--border);border-radius:12px;margin-top:8px;flex-wrap:wrap}
+.day-entry .routine-color{width:6px;align-self:stretch;border-radius:4px;flex:none}.day-entry .routine-main{flex:1;min-width:140px}
+.hidden{display:none!important}
+.seg{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--border);border-radius:11px;background:rgba(255,255,255,.02);overflow:auto;max-width:100%}
+.seg button{border:0;background:transparent;color:var(--muted);padding:7px 12px;border-radius:8px;font-size:11px;font-weight:700;white-space:nowrap;cursor:pointer}
+.seg button.active{background:rgba(183,243,107,.14);color:var(--accent)}
+.line-chart svg{width:100%;display:block;overflow:visible}
+.bar-rows{display:grid;gap:9px}.bar-row{display:grid;grid-template-columns:96px 1fr 70px;gap:8px;align-items:center;font-size:11px}
+.bar-label{color:var(--muted)}.bar-track{height:8px;background:rgba(255,255,255,.07);border-radius:99px;overflow:hidden}.bar-track i{display:block;height:100%;background:var(--accent);border-radius:99px}
+.bar-value{text-align:right;font-variant-numeric:tabular-nums}.bar-value small{display:block;color:var(--muted);font-size:8px}
+.toolbar{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:14px 0}
+.kpi{padding:12px;border:1px solid var(--border);border-radius:12px;background:rgba(255,255,255,.02)}.kpi span{display:block;font-size:8px;letter-spacing:.1em;color:var(--muted);font-weight:800}.kpi strong{display:block;font-family:Manrope,sans-serif;font-size:20px;margin-top:4px}
+.hint{padding:10px 12px;border-radius:10px;border:1px solid var(--border);color:var(--muted);font-size:11px;margin-top:10px}.hint.good{border-color:rgba(183,243,107,.4);color:var(--accent)}
+.pr-badge{display:inline-block;font-size:8px;font-weight:800;padding:2px 6px;border-radius:99px;background:rgba(255,184,76,.16);color:#ffb84c;margin-left:6px}
+@media(max-width:560px){.cal-routine{display:none}.cal-day{min-height:56px}.bar-row{grid-template-columns:78px 1fr 58px}.seg button{padding:7px 9px}.day-entry .routine-actions{width:100%;justify-content:flex-start}}
+.mini-title{font-size:11px;letter-spacing:.06em;color:var(--muted);margin:14px 0 6px;font-weight:800;text-transform:uppercase}
