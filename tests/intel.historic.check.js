@@ -28,3 +28,10 @@ const trends = exerciseTrends(reads, exById, today);
 print('Tendències: ' + trends.map((t) => `${t.name}=${t.status}`).join('; '));
 print('Rècords: ' + records(reads, exById).length);
 for (const t of recommendations({ muscles, trends, sessions, today })) print(`- [${t.kind}] ${t.title} — ${t.why}`);
+
+// Informe complet amb l'historial real (s'escriu per sortida per poder-lo revisar).
+import { reportHTML } from '../js/lib/report.js';
+const html = reportHTML({ profile: rows(J('profiles.json'))[0], sessions, sets, exercises, routines: rows(J('routines.json')), routineExercises: rows(J('routine_exercises.json')),
+  measurements: rows(J('body_measurements.json')), scheduled: rows(J('scheduled_workouts.json')), recurrences: rows(J('workout_recurrences.json')) }, { today });
+print(`Informe: ${Math.round(html.length / 1024)} KB · valors trencats: ${(html.match(/NaN|undefined|Infinity|\[object/g) || []).length}`);
+if (typeof arguments !== 'undefined' && arguments[0] === 'html') print('<<<HTML\n' + html);

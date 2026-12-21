@@ -3,7 +3,7 @@ import { detectPRs, stagnation, muscleDistribution, summarizeSession, performanc
 import { prefillSets, describeLast, isSetFilled, draftToSetRows, createDraft, normalizeDraft } from '../js/lib/workout.js';
 import { newItem, itemFromRow, moveItem, removeItem, addExercises, validateRoutine, itemsToPayload, routineHasHistory, buildExerciseRow } from '../js/lib/routines.js';
 import { csvCell, toCSV, crc32, utf8, zipStore, buildExportFiles } from '../js/lib/export.js';
-import { buildReport, reportHTML } from '../js/lib/report.js';
+import { reportHTML } from '../js/lib/report.js';
 import { entriesForDate, cancelOps, moveOps, editOps, endRecurrencePatch, streak, addDays } from '../js/lib/calendar.js';
 import { buildReads, exerciseReport, periodStart, weightAverages, bodyWeightAt } from '../js/lib/history.js';
 import { Stopwatch, SessionTimers, formatClock } from '../js/lib/timers.js';
@@ -187,16 +187,19 @@ const zip = zipStore(files, new Date('2026-12-21T10:00:00'));
 eq([zip[0], zip[1], zip[2], zip[3]], [0x50, 0x4b, 3, 4], 'capçalera ZIP');
 
 // --- Informe -----------------------------------------------------------------
-const rep = buildReport({
-  sessions: [{ workout_date: '2026-12-01', duration_seconds: 3600 }, { workout_date: '2026-12-08', duration_seconds: 1800 }],
-  sets: [{ exercise_id: 'e1', weight: 20, reps: 10 }, { exercise_id: 'e1', weight: 25, reps: 8 }, { exercise_id: 'e2', weight: 72, reps: 6 }, { exercise_id: 'e2', weight: 0, reps: 0 }, { exercise_id: 'e3', weight: 0, reps: 45 }],
-  exercises: [{ id: 'e1', name: 'Curl', tracking_type: 'external' }, { id: 'e2', name: 'Dominades <b>', tracking_type: 'bodyweight' }, { id: 'e3', name: 'Plancha', tracking_type: 'timed' }],
-  measurements: [{ measurement_date: '2026-11-01', weight_kg: 72 }, { measurement_date: '2026-12-01', weight_kg: 71 }],
-});
-eq([rep.sessions, rep.usableSets, rep.excludedSets, rep.volumeKg, rep.totalSeconds], [2, 4, 1, 400, 5400], 'informe: totals');
-eq([rep.weight.first, rep.weight.last], [72, 71], 'informe: pes corporal');
-eq(rep.exercises.find((e) => e.name === 'Plancha').maxSeconds, 45, 'informe: temps');
-eq(reportHTML(rep).includes('Dominades &lt;b&gt;'), true, 'informe: HTML escapat');
+const html = reportHTML({
+  profile: { name: 'Prova <i>', height_cm: 180 },
+  sessions: [{ id: 's1', workout_date: '2026-12-01', duration_seconds: 3600 }, { id: 's2', workout_date: '2026-12-08', duration_seconds: 1800 }],
+  sets: [{ session_id: 's1', exercise_id: 'e1', set_number: 1, weight: 20, reps: 10 }, { session_id: 's2', exercise_id: 'e1', set_number: 1, weight: 25, reps: 8 }, { session_id: 's1', exercise_id: 'e2', set_number: 1, weight: 72, reps: 6 }, { session_id: 's1', exercise_id: 'e2', set_number: 2, weight: 0, reps: 0 }, { session_id: 's2', exercise_id: 'e3', set_number: 1, weight: 0, reps: 45 }],
+  exercises: [{ id: 'e1', name: 'Curl', tracking_type: 'external', muscle_group: 'biceps' }, { id: 'e2', name: 'Dominades <b>', tracking_type: 'bodyweight', muscle_group: 'back', muscles_secondary: ['biceps'] }, { id: 'e3', name: 'Plancha', tracking_type: 'timed', muscle_group: 'abs' }],
+  routines: [{ id: 'r1', name: 'Braços' }], routineExercises: [{ routine_id: 'r1', exercise_id: 'e1', exercise_order: 0, target_sets: 3, target_reps_min: 8, target_reps_max: 12 }],
+  measurements: [{ measurement_date: '2026-11-01', weight_kg: 72, waist_cm: 80 }, { measurement_date: '2026-12-01', weight_kg: 71, waist_cm: 79 }],
+}, { today: '2026-12-10' });
+eq(html.includes('Dominades &lt;b&gt;') && html.includes('Prova &lt;i&gt;') && !html.includes('Dominades <b>'), true, 'informe: HTML escapat');
+eq(['id="obs"', 'id="body"', 'id="freq"', 'id="map"', 'id="muscles"', 'id="progress"', 'id="prs"', 'id="routines"', 'id="log"', 'id="method"'].filter((x) => !html.includes(x)), [], 'informe: totes les seccions');
+eq(/NaN|undefined|Infinity|\[object/.test(html), false, 'informe: cap valor trencat');
+eq(html.includes('<b>400</b>') || html.includes('400 kg'), true, 'informe: volum extern');
+eq(/NaN|undefined|Infinity/.test(reportHTML({}, { today: '2026-12-10' })), false, 'informe: sense dades');
 
 // --- Calendari ----------------------------------------------------------------
 const rec = { id: 'R1', routine_id: 'r1', weekdays: [1, 3], start_date: '2026-12-01', end_date: null, notes: null };

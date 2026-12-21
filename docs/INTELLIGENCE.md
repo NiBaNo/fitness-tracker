@@ -81,3 +81,10 @@ sense tocar els algorismes. No s'ha afegit cap dependència.
 `tools/run_tests.sh` inclou `tests/intel.test.js` i, si hi ha backup local, `tests/intel.historic.check.js`.
 `tools/ui_check.sh intel[:map|dist|trend|prs|tips][:sel|back|vol|open]` i `rm[:edit|:detail]` fan captures
 (`EXTRA="&noanim=1"` per a captures sense transicions a mig fer).
+
+## Informe PDF (Perfil → Informe PDF)
+`js/lib/report.js` genera un document A4 autònom (tema clar, gràfics i figures SVG) amb observacions, mesures,
+freqüència i volum, mapa muscular, fitxa per múscul, progressió per exercici, rècords, rutines, registre complet
+de sessions i metodologia. S'obre en una finestra nova; «Desa com a PDF» es fa des del diàleg d'impressió.
+Només llegeix dades. Inclou el nom i tot l'historial: convé revisar-lo abans d'enviar-lo.
+
