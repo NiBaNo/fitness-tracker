@@ -1,0 +1,53 @@
+# Fitness Tracker 2.0 — Registre de progrés
+
+Branca: `ft-2.0`. Aquest document es manté actualitzat a cada fase.
+
+## Estat per fases
+
+| Fase | Contingut | Estat |
+|------|-----------|-------|
+| 0 | Branca, backup verificat, registre | Completada |
+| 1 | Migracions versionades + rollback + proves RLS (només fitxers) | En curs |
+| 2 | Eliminar nutrició del frontend, modularitzar JS | Pendent |
+| 3 | Rutines i exercicis (CRUD complet, drawer apilat) | Pendent |
+| 4 | Pantalla d'entrenament i temporitzadors | Pendent |
+| 5 | Historial, calendari, pes corporal | Pendent |
+| 6 | Dashboard i estadístiques | Pendent |
+| 7 | Exportació CSV/PDF, QA, README | Pendent |
+
+## Autoritzacions pendents (NO aplicat a Supabase)
+
+- Aplicar la migració `supabase/migrations/20261221000000_ft2_schema.sql` a producció.
+  Cal la teva autorització explícita. Rollback a `supabase/rollback/`.
+- Eliminar les taules `nutrition_*` (146 aliments, 592 registres). Requereix un backup propi i autorització.
+
+## Backup (Fase 0)
+
+- Ubicació: `backups/20261221/` (ignorat per Git, 148 KB). Manifest amb MD5 calculats a la base de dades.
+- Verificat: 9 taules, 1.109 sèries; MD5 idèntics als de la base de dades.
+- Verificador: `python3 -I tools/verify_backup.py backups/20261221`.
+- Limitació: l'únic accés és SQL via MCP, per això el backup és una transcripció compacta (no un `pg_dump`).
+  Un `pg_dump` oficial (`supabase db dump`) seria més sòlid i es recomana igualment abans d'aplicar la migració.
+- Fora d'abast: `nutrition_foods` i `nutrition_entries` (no es modifiquen).
+
+## Problemes detectats
+
+1. Calendari: índex únic `(user_id, workout_date)` impedeix diversos entrenaments el mateix dia.
+2. Rutines: el botó × d'un exercici no té cap listener; desar fa DELETE + INSERT no atòmic.
+3. Crear un exercici dins d'una rutina substitueix el modal i es perd el formulari.
+4. Eliminar una rutina esborra en cascada recurrències i programacions, també les completades.
+   Les sessions queden amb `routine_id = NULL` i perden el nom.
+5. Dades històriques inconsistents (vegeu `docs/DADES_HISTORIQUES.md`).
+6. `translateTree` amb `MutationObserver` recorre tot el DOM a cada canvi.
+7. `app.js` té 1.228 línies amb tot barrejat; `nutrition.js` hi depèn per globals.
+
+## Decisions tècniques
+
+- Mantenir HTML + CSS + JS vanilla, sense build. Mòduls ES natius (compatibles amb GitHub Pages).
+- La interpretació de dades antigues es fa en lectura (JS), sense modificar cap fila històrica.
+- Atribució muscular: principal 1,0 i secundari 0,5 (documentat a `docs/METODOLOGIA.md`).
+- Sense dependències pesades; ZIP i PDF amb codi propi.
+
+## Proves executades
+
+- Backup: recomptes i MD5 de les 9 taules contra la base de dades (OK).
