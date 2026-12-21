@@ -106,3 +106,10 @@ Branca: `ft-2.0`. Aquest document es manté actualitzat a cada fase.
 - `js/dashboard.js`: avui (diverses sessions), ratxa, volum només pes extern, músculs 30 d, rècords recents, avisos prudents, evolució del pes.
 - `js/progress.js`: pestanyes Exercicis (PR, tendència, estancament), Músculs (1,0/0,5), Pes i mesures (CRUD + mitjanes 7/30 d/total), Historial (detall de sessió amb valor original i interpretat).
 - Corregit durant la revisió: sessions amb >12 repeticions no sortien al gràfic (el 1RM no es calcula per >12; la tendència sí).
+
+## Migració aplicada a producció (autoritzada per l'usuari, 2026-12-21)
+
+- `ft2_schema` aplicada. Verificat just després: MD5 de les 1.109 sèries idèntic al backup; 48 sessions, 80 programacions, 8 rutines i 62 exercicis intactes; nutrició intacta (592 + 146); índex d'un entrenament/dia eliminat; 2 RPC i 3 triggers creats; 62 exercicis classificats (només Tennis sense grup, previst); 37 sessions amb el nom de la rutina congelat (les 11 restants ja no tenien `routine_id`).
+- Proves RLS executades en una transacció amb ROLLBACK: les proves 1–7 (aïllament, FK alienes, snapshot, rutina amb historial protegida, diverses programacions/dia, programació completada protegida) han passat.
+- **Error trobat per les proves:** `save_routine` falla (`WITH ORDINALITY` no admet llista de columnes). Corregit a `supabase/migrations/20261221000100_fix_save_routine.sql` (i al fitxer original). **Pendent d'aplicar:** la confirmació de la migració de correcció ha caducat dues vegades. Fins que s'apliqui, desar rutines des de l'editor 2.0 falla; duplicar, entrenar, calendari i estadístiques no en depenen.
+- Després d'aplicar la correcció cal tornar a executar les proves 8–12 (save_routine, duplicate_routine, rutines alienes, anon).

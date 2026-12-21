@@ -377,12 +377,13 @@ begin
   insert into routine_exercises
     (user_id, routine_id, exercise_id, exercise_order, target_sets,
      target_reps_min, target_reps_max, target_weight, rest_seconds, target_duration_seconds, notes)
-  select v_uid, v_id, i.exercise_id, (i.ord - 1)::int, coalesce(i.target_sets, 3),
+  select v_uid, v_id, i.exercise_id, (t.ord - 1)::int, coalesce(i.target_sets, 3),
          i.target_reps_min, i.target_reps_max, i.target_weight, i.rest_seconds,
          i.target_duration_seconds, nullif(trim(coalesce(i.notes,'')), '')
-    from jsonb_to_recordset(coalesce(p_items, '[]'::jsonb)) with ordinality
+    from jsonb_array_elements(coalesce(p_items, '[]'::jsonb)) with ordinality as t(elem, ord)
+   cross join lateral jsonb_to_record(t.elem)
          as i(exercise_id uuid, target_sets int, target_reps_min int, target_reps_max int,
-              target_weight numeric, rest_seconds int, target_duration_seconds int, notes text, ord bigint);
+              target_weight numeric, rest_seconds int, target_duration_seconds int, notes text);
 
   return v_id;
 end $$;
