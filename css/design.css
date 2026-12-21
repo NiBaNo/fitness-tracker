@@ -507,3 +507,5 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
 .chip{min-width:0}
 input[type=color]{padding:5px;cursor:pointer}
 .col-item:nth-child(odd):not(.hot) em{visibility:hidden}
+.ts-meta .chip{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sk-wrap{display:grid;gap:14px}.sk-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}

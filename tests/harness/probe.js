@@ -6,6 +6,9 @@
     if (go === 'training') { await window.openTraining('r1'); await wait(400); const idx = Number(q.get('ex') || 0); for (let i = 0; i < idx; i++) { const row = document.querySelector('.set-grid'); row.querySelectorAll('input').forEach((n) => { if (!n.value) { n.value = '10'; n.dispatchEvent(new Event('input')); } }); row.querySelector('[data-act=done]').click(); await wait(100); document.querySelector('#t-next').click(); await wait(150); }
       if (q.get('done')) { document.querySelector('.set-grid [data-act=done]').click(); await wait(100); } }
     else if (go.startsWith('view:')) document.querySelector(`[data-view=${go.slice(5)}]`).click();
+    else if (go === 'session-detail') { document.querySelector('[data-view=progress]').click(); await wait(200); document.querySelector('#pg-tab [data-v=history]').click(); await wait(200); document.querySelector('[data-sid]').click(); }
+    else if (go === 'picker') { document.querySelector('[data-view=routines]').click(); await wait(200); document.querySelector('[data-act=edit]').click(); await wait(500); document.querySelector('#add-ex').click(); }
+    else if (go === 'login') { document.getElementById('app-view').classList.add('hidden'); document.getElementById('auth-view').classList.remove('hidden'); }
     else if (go === 'day') { document.querySelector('.main-nav [data-view=calendar]').click(); await wait(200); document.querySelector('.cal-day.today').click(); }
     else if (go === 'routine-edit') { document.querySelector('.main-nav [data-view=routines]').click(); await wait(200); document.querySelector('[data-act=edit]').click(); }
     else if (go.startsWith('progress:')) { document.querySelector('.main-nav [data-view=progress]').click(); await wait(200); document.querySelector(`#pg-tab [data-v=${go.slice(9)}]`).click(); }

@@ -140,7 +140,10 @@ async function openTraining2(routineId, scheduledId = null, restoreDraft = null)
     }));
     $$('.set-grid').forEach((row) => {
       const i = Number(row.dataset.i), s = ex.sets[i];
-      $$('input', row).forEach((inp) => inp.addEventListener('input', () => { s[inp.dataset.f] = inp.value; save(); }));
+      $$('input', row).forEach((inp) => {
+        inp.addEventListener('input', () => { s[inp.dataset.f] = inp.value; save(); });
+        inp.addEventListener('focus', () => { inp.select?.(); setTimeout(() => inp.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300); }); // teclat virtual: la fila queda visible
+      });
       $('[data-act=kind]', row).addEventListener('click', () => { s.kind = s.kind === 'warmup' ? 'working' : 'warmup'; save(); render(); });
       $('[data-act=done]', row).addEventListener('click', () => {
         if (s.completed) s.completed = false;

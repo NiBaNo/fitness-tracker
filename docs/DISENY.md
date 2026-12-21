@@ -6,7 +6,7 @@ Capa visual `css/design.css` (es carrega després de `css/styles.css` i el subst
 - **Tokens** (`:root`): superfícies `--bg/--surface…--surface-4`, text `--text/--text-2/--muted/--faint`, identitat `--accent` (verd llima, només acció primària, estat actiu, progrés i rècords), estats `--danger/--warning/--info`, escala `--fs-*`, espaiat `--sp-*`, radis `--r-*`, elevacions `--e1…--e3`.
 - **Components**: botons (`primary/secondary/ghost/danger/small/icon`), `.card`, `.chip`, `.seg`, camps, modals (full inferior en mòbil), menú contextual `.ctx-*`, gràfics (`lineChart`, `colChart`, `barRows` a `js/ui.js`), icones SVG (sprite a `index.html`).
 - **Navegació**: barra inferior fixa ≤700 px; barra lateral d'icones 701–1100 px; barra lateral completa >1100 px. Totes les seccions i la sortida de sessió continuen accessibles (a mòbil, botó de sortida a la capçalera).
-- **Moviment**: transicions curtes; `prefers-reduced-motion` ho desactiva.
+- **Moviment**: transicions curtes; esquelets de càrrega al panell i a les vistes; `prefers-reduced-motion` ho desactiva.
 
 ## Sessió en curs (`js/training.js`, només marcat)
 Capçalera compacta (sortir amb confirmació, `n / N`, modalitat, objectiu, progrés segmentat, cronòmetre total) · tires de cronòmetres Descans/Exercici amb estat visual · "Última sessió" en una línia de xips · files de sèries amb `minmax(0,1fr)` (sense amplades fixes: cap overflow) · barra inferior fixa amb safe-area. Els ids i `data-*` que fa servir la lògica no han canviat.
