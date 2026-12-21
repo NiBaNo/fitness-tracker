@@ -244,5 +244,16 @@ eq([wa.last7, wa.last30, Math.round(wa.all * 100) / 100, wa.n], [71, 71, 72, 3],
 near(performanceScore({ type: 'external', loadKg: 10, reps: 20 }), 10 * (1 + 20 / 30), 'score extern sense límit de reps');
 eq(exerciseReport(buildReads([{ session_id: 's0', exercise_id: 'e1', set_number: 1, weight: 10, reps: 20 }], [{ id: 's0', workout_date: '2026-10-01' }], hEx, []), 'e1').sessions.length, 1, 'sessions amb >12 reps no desapareixen');
 
+// --- Reprendre una sessió: el temps d'absència no compta ----------------------------------
+let tt = 0; const ck = () => tt;
+const live = new SessionTimers(ck); tt = 0; live.total.start(); live.rest.start(); tt = 30000;
+const stored = JSON.parse(JSON.stringify(live.snapshot())), heartbeat = 30000; // l'app es tanca als 30 s
+tt = 30000 + 3 * 3600 * 1000; // es reprèn 3 hores després
+const back = new SessionTimers(ck).restore(stored);
+const totalWasRunning = back.total.running; back.freezeAt(heartbeat); back.rest.reset(); if (totalWasRunning) back.total.start();
+eq([back.total.seconds, back.rest.seconds, back.rest.running], [30, 0, false], 'reprendre: total sense el temps d\'absència, descans reiniciat');
+tt += 5000; eq(back.total.seconds, 35, 'reprendre: el total continua comptant');
+const sw2 = new Stopwatch(ck); tt = 0; sw2.start(); sw2.freezeAt(8000); eq([sw2.seconds, sw2.running], [8, false], 'freezeAt atura a l\'instant indicat');
+
 print(`${pass} proves OK, ${fail} fallides`);
 if (fail) throw new Error('hi ha proves fallides');

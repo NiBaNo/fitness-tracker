@@ -48,9 +48,16 @@ async function openTraining2(routineId, scheduledId = null, restoreDraft = null)
   draft.scheduledId = scheduledId || draft.scheduledId || null;
 
   const timers = new SessionTimers().restore(draft.timers);
-  if (!timers.total.running && timers.total.elapsedMs === 0) timers.total.start();
+  if (draft.heartbeat) {
+    // Sessió reprèn: el temps que l'app ha estat tancada no compta. Es congela tot a l'últim batec;
+    // el total continua si corria; el descans (obsolet) es reinicia i l'exercici queda en pausa.
+    const totalWasRunning = timers.total.running;
+    timers.freezeAt(draft.heartbeat);
+    timers.rest.reset();
+    if (totalWasRunning) timers.total.start();
+  } else if (!timers.total.running && timers.total.elapsedMs === 0) timers.total.start();
   let tick = null, restAlerted = false;
-  const save = () => { draft.timers = timers.snapshot(); localStorage.setItem(key, JSON.stringify(draft)); };
+  const save = () => { draft.timers = timers.snapshot(); draft.heartbeat = Date.now(); localStorage.setItem(key, JSON.stringify(draft)); };
   const stopTicking = () => { clearInterval(tick); tick = null; };
   const leave = () => { stopTicking(); save(); closeModal(); };
 
@@ -85,7 +92,7 @@ async function openTraining2(routineId, scheduledId = null, restoreDraft = null)
         <div class="training-timer-wrap"><span>TOTAL</span><strong id="t-total">00:00</strong><button type="button" class="small-btn" data-t="total" data-act="toggle">Pausa</button></div>
       </div>
       <div class="timer-row">
-        <div class="timer-box" id="rest-box"><span>DESCANS</span><strong id="t-rest">00:00</strong><div><button type="button" class="small-btn" data-t="rest" data-act="reset">Reinicia</button></div></div>
+        <div class="timer-box" id="rest-box"><span>DESCANS</span><strong id="t-rest">00:00</strong><div><button type="button" class="small-btn" data-t="rest" data-act="toggle">Inicia</button><button type="button" class="small-btn" data-t="rest" data-act="reset">Reinicia</button></div></div>
         <div class="timer-box"><span>EXERCICI</span><strong id="t-exercise">00:00</strong><div><button type="button" class="small-btn" data-t="exercise" data-act="toggle">Inicia</button><button type="button" class="small-btn" data-t="exercise" data-act="reset">Reinicia</button></div></div>
       </div>
       <div class="training-progress"><i style="width:${(idx / draft.exercises.length) * 100}%"></i></div>
@@ -126,7 +133,8 @@ async function openTraining2(routineId, scheduledId = null, restoreDraft = null)
       if (!ex.sets.some((s) => s.completed)) { toast('Completa almenys una sèrie abans de continuar.', 'error'); return; }
       if (!last) { draft.currentIndex = idx + 1; timers.exercise.reset(); save(); render(); } else await finish();
     });
-    stopTicking(); paintTimers(); tick = setInterval(paintTimers, 500);
+    let beats = 0;
+    stopTicking(); paintTimers(); tick = setInterval(() => { paintTimers(); if (++beats % 10 === 0) save(); }, 500); // batec cada ~5 s: si es tanca l'app, no es perd ni s'infla el temps
   }
 
   async function finish() {

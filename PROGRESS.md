@@ -115,3 +115,8 @@ Branca: `ft-2.0`. Aquest document es manté actualitzat a cada fase.
 - Bateria RLS completa re-executada després de la correcció (12 casos + exercici inexistent): tots OK, i el ROLLBACK ha deixat les dades intactes (8 rutines, 2 usuaris, 48 sessions).
 - Avisos de seguretat de Supabase (anteriors a la 2.0, no tocats): `update_updated_at` sense `search_path` fix; `handle_new_user` (trigger SECURITY DEFINER) executable per `anon`/`authenticated` via RPC; protecció de contrasenyes filtrades desactivada (Auth). Recomanable revocar EXECUTE de `handle_new_user` i activar la protecció al panell.
 - Rollback: **no s'ha provat** (no s'ha volgut desfer la migració en producció).
+
+## Correcció: cronòmetres en reprendre una sessió (reportat per l'usuari, 2026-12-21)
+
+- Causa: l'esborrany desava els cronòmetres amb la marca d'inici encara activa; en reprendre, el descans comptava tot el temps d'absència.
+- Arreglat: l'esborrany guarda un batec cada ~5 s; en reprendre, tot es congela a l'últim batec, el total continua (si corria), el descans es reinicia i l'exercici queda en pausa. El descans ja es pot iniciar a mà. Provat amb simulació de 3 hores d'absència (127 proves OK).

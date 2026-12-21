@@ -12,6 +12,8 @@ export class Stopwatch {
   get seconds() { return Math.floor(this.elapsedMs / 1000); }
   /** Atura i retorna els segons registrats (per desar automàticament a la sèrie). */
   stop() { this.pause(); const s = Math.round(this.accMs / 1000); return s; }
+  /** Atura el cronòmetre com si s'hagués aturat a l'instant `t` (per ignorar el temps que l'app ha estat tancada). */
+  freezeAt(t) { if (this.running) { this.accMs += Math.max(0, t - this.startedAt); this.startedAt = null; } return this; }
   snapshot() { return { accMs: this.accMs, startedAt: this.startedAt }; }
   restore(s) { this.accMs = s?.accMs ?? 0; this.startedAt = s?.startedAt ?? null; return this; }
 }
@@ -19,6 +21,7 @@ export class Stopwatch {
 /** Tres temporitzadors independents: total de la sessió, descans i exercici. */
 export class SessionTimers {
   constructor(now) { this.total = new Stopwatch(now); this.rest = new Stopwatch(now); this.exercise = new Stopwatch(now); }
+  freezeAt(t) { this.total.freezeAt(t); this.rest.freezeAt(t); this.exercise.freezeAt(t); return this; }
   snapshot() { return { total: this.total.snapshot(), rest: this.rest.snapshot(), exercise: this.exercise.snapshot() }; }
   restore(s) { if (s) { this.total.restore(s.total); this.rest.restore(s.rest); this.exercise.restore(s.exercise); } return this; }
 }
