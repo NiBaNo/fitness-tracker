@@ -1,5 +1,6 @@
 -- Proves de RLS i garanties d'historial per a la migració 2.0.
--- Executar DESPRÉS d'aplicar la migració en un entorn de prova (branca Supabase o base local), mai en producció.
+-- Executar després d'aplicar la migració. Tot dins d'una transacció amb ROLLBACK: no deixa rastre.
+-- Última execució: 2026-12-21, tots els casos OK (després de corregir save_routine, migració 20261221000100).
 -- Tot s'executa dins d'una transacció que acaba amb ROLLBACK.
 -- Resultat esperat: cap excepció; cada prova imprimeix "OK".
 
@@ -16,7 +17,7 @@ begin
   -- Dades de l'usuari A i de l'usuari B (com a superusuari, saltant RLS)
   insert into public.routines (user_id, name) values (ua, 'Rutina A') returning id into ra;
   insert into public.routines (user_id, name) values (ub, 'Rutina B') returning id into rb;
-  select id into ex from public.exercises where is_system limit 1;
+  select id into ex from public.exercises where is_system order by name limit 1;
 
   -- Passem a actuar com a usuari A autenticat
   perform set_config('request.jwt.claims', json_build_object('sub', ua, 'role', 'authenticated')::text, true);
@@ -71,7 +72,14 @@ begin
   end;
 
   -- 8. save_routine és atòmica i respecta l'usuari
-  perform public.save_routine(null, 'Nova', null, null, jsonb_build_array(jsonb_build_object('exercise_id', ex, 'target_sets', 3)));
+  declare rid uuid; dup uuid; begin
+    rid := public.save_routine(null, 'Nova', null, null, jsonb_build_array(jsonb_build_object('exercise_id', ex, 'target_sets', 3, 'rest_seconds', 75)));
+    assert (select count(*) from public.routine_exercises where routine_id = rid) = 1, 'save_routine no desa exercicis';
+    perform public.save_routine(rid, 'Nova v2', null, null, '[]'::jsonb);
+    assert (select count(*) from public.routine_exercises where routine_id = rid) = 0, 'edicio no substitueix';
+    dup := public.duplicate_routine(rid);
+    assert (select name from public.routines where id = dup) = 'Nova v2 (còpia)', 'duplicate_routine incorrecte';
+  end;
   begin
     perform public.save_routine(rb, 'Hack', null, null, '[]'::jsonb);
     raise exception 'FALLA: save_routine sobre rutina aliena';
