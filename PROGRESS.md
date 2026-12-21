@@ -7,7 +7,7 @@ Branca: `ft-2.0`. Aquest document es manté actualitzat a cada fase.
 | Fase | Contingut | Estat |
 |------|-----------|-------|
 | 0 | Branca, backup verificat, registre | Completada |
-| 1 | Migracions versionades + rollback + proves RLS (només fitxers) | En curs |
+| 1 | Migracions versionades + rollback + proves RLS (només fitxers) | Escrita, NO aplicada a producció |
 | 2 | Eliminar nutrició del frontend, modularitzar JS | Pendent |
 | 3 | Rutines i exercicis (CRUD complet, drawer apilat) | Pendent |
 | 4 | Pantalla d'entrenament i temporitzadors | Pendent |
@@ -49,5 +49,8 @@ Branca: `ft-2.0`. Aquest document es manté actualitzat a cada fase.
 - Sense dependències pesades; ZIP i PDF amb codi propi.
 
 ## Proves executades
+
+- Migració contrastada (només SELECT) amb l'esquema real: noms d'exercicis, columnes, polítiques i FK existents. Trobat i corregit: `exercises.primary_muscle` ja existia (text lliure), la columna nova és `muscle_group`. Sense noms duplicats que impedeixin l'índex únic.
+- Les proves `supabase/tests/rls_tests.sql` NO s'han executat encara: necessiten una branca o base de prova amb la migració aplicada (no es fa a producció).
 
 - Backup: recomptes i MD5 de les 9 taules contra la base de dades (OK).
