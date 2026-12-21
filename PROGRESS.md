@@ -11,9 +11,9 @@ Branca: `ft-2.0`. Aquest document es manté actualitzat a cada fase.
 | 2 | Eliminar nutrició del frontend, modularitzar JS | Nutrició eliminada; modularització pendent |
 | 3 | Rutines i exercicis (CRUD complet, drawer apilat) | Escrita (`js/routines.js`), pendent de prova al navegador amb esquema 2.0 |
 | 4 | Pantalla d'entrenament i temporitzadors | Escrita (`js/training.js`), pendent de prova al navegador amb esquema 2.0 |
-| 5 | Historial, calendari, pes corporal | Pendent |
-| 6 | Dashboard i estadístiques | Pendent |
-| 7 | Exportació CSV/PDF, QA, README | Pendent |
+| 5 | Historial, calendari, pes corporal | Pendent (el calendari ja admet diverses sessions/dia a l'esquema; falta la UI) |
+| 6 | Dashboard i estadístiques | Lògica feta i provada (`stats.js`); falta la UI |
+| 7 | Exportació CSV/PDF, QA, README | Exportació feta; QA al navegador i README pendents |
 
 ## Autoritzacions pendents (NO aplicat a Supabase)
 
@@ -83,3 +83,18 @@ Branca: `ft-2.0`. Aquest document es manté actualitzat a cada fase.
 - `js/schema.js`: sonda l'esquema; sense migració, tot continua amb el codi antic.
 - **Error corregit també a l'app actual:** `workout_sets` es carregava sense paginar i PostgREST talla a 1.000 files (l'historial en té 1.109): les estadístiques ignoraven sèries en silenci. Ara es pagina (`fetchAllSets`).
 - Decisió: arxivar una rutina no toca les programacions pendents ni les completades. Les rutines no tenen ordre propi (no hi ha columna d'ordre; es pot afegir en una futura migració).
+
+## Fase 7 (part) — exportació i informe
+
+- `js/lib/export.js`: CSV amb BOM i protecció contra injecció de fórmules, ZIP propi (sense compressió). Validat amb `zipfile` de Python (CRC i UTF-8 OK): `tools/verify_zip.py`.
+- Cada sèrie s'exporta amb valors **originals** i **interpretats** + fiabilitat.
+- `js/lib/report.js` i `js/export.js`: botons a Perfil: ZIP de CSV, còpia JSON i informe imprimible (Desa com a PDF). Només pes extern compta com a volum.
+- Proves totals: 97 unitàries OK + validació del ZIP + passada sobre l'historial real (`tools/run_tests.sh`).
+
+## Pendent (ordre previst)
+
+1. Autoritzar i provar la migració en un entorn de prova (RLS, `save_routine`/`duplicate_routine`, rollback) — **bloquejat per decisió: no hi ha branca**.
+2. Prova manual al navegador de les fases 3, 4 i exportació (cap s'ha executat en un navegador real).
+3. UI de dashboard i estadístiques per exercici/múscul amb selector de període (la lògica ja existeix).
+4. Calendari amb diverses sessions per dia, moure/recurrències; CRUD del pes corporal amb mitjanes.
+5. Modularitzar la resta d'`app.js` i treure `translateTree`/MutationObserver; actualitzar README i `docs/METODOLOGIA.md`.

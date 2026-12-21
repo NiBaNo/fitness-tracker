@@ -2,6 +2,8 @@ import { interpretSet, volumeKg, estimated1RM } from '../js/lib/tracking.js';
 import { detectPRs, stagnation, muscleDistribution, summarizeSession, performanceScore } from '../js/lib/stats.js';
 import { prefillSets, describeLast, isSetFilled, draftToSetRows, createDraft, normalizeDraft } from '../js/lib/workout.js';
 import { newItem, itemFromRow, moveItem, removeItem, addExercises, validateRoutine, itemsToPayload, routineHasHistory, buildExerciseRow } from '../js/lib/routines.js';
+import { csvCell, toCSV, crc32, utf8, zipStore, buildExportFiles } from '../js/lib/export.js';
+import { buildReport, reportHTML } from '../js/lib/report.js';
 import { Stopwatch, SessionTimers, formatClock } from '../js/lib/timers.js';
 
 let pass = 0, fail = 0;
@@ -160,6 +162,39 @@ eq(buildExerciseRow({ name: 'remo', tracking_type: 'external' }, 'u1', [{ id: 'z
 eq(buildExerciseRow({ name: 'remo', tracking_type: 'external' }, 'u1', [{ id: 'z', name: 'Remo', archived_at: '2026-01-01' }]).errors, [], 'un arxivat no bloqueja el nom');
 eq(buildExerciseRow({ id: 'z', name: 'Remo', tracking_type: 'external' }, 'u1', [{ id: 'z', name: 'Remo' }]).errors, [], 'editar-se a si mateix és vàlid');
 eq(buildExerciseRow({ name: 'X', tracking_type: 'raro' }, 'u1', []).errors.length, 1, 'tipus invàlid');
+
+// --- Exportació ---------------------------------------------------------------
+eq(csvCell('a,b'), '"a,b"', 'csv: coma entre cometes');
+eq(csvCell('di"s'), '"di""s"', 'csv: cometes escapades');
+eq(csvCell('=SUM(A1)'), "'=SUM(A1)", 'csv: sense injecció de fórmules');
+eq(csvCell(-3.5), '-3.5', 'csv: negatius numèrics intactes');
+eq(csvCell(null), '', 'csv: null buit');
+eq(crc32(utf8('123456789')), 0xcbf43926, 'CRC32 estàndard');
+eq(toCSV(['a', 'b'], [{ a: 1, b: 'x,y' }]), '\ufeffa,b\r\n1,"x,y"\r\n', 'toCSV amb BOM');
+const files = buildExportFiles({
+  sessions: [{ id: 's1', workout_date: '2026-12-01', routine_id: 'r1', routine_name_snapshot: null, duration_seconds: 3000 }],
+  sets: [{ session_id: 's1', exercise_id: 'e1', set_number: 1, weight: 72, reps: 5 }, { session_id: 's1', exercise_id: 'e1', set_number: 2, weight: 0, reps: 0 }],
+  exercises: [{ id: 'e1', name: 'Dominades, neutres', tracking_type: 'bodyweight', muscles_secondary: ['biceps'] }],
+  routines: [{ id: 'r1', name: 'Esquena' }], measurements: [], scheduled: [],
+}, new Date('2026-12-21T10:00:00'));
+eq(files.map((f) => f.name), ['sessions.csv', 'series.csv', 'exercicis.csv', 'pes_corporal.csv', 'programacions.csv', 'LLEGEIX-ME.txt'], 'fitxers de l\'exportació');
+eq(files[0].content.includes('Esquena'), true, 'nom de rutina recuperat si no hi ha snapshot');
+eq(files[1].content.includes('72,5'), true, 'sèrie original conservada');
+eq(files[1].content.includes('"Dominades, neutres"'), true, 'nom amb coma escapat');
+const zip = zipStore(files, new Date('2026-12-21T10:00:00'));
+eq([zip[0], zip[1], zip[2], zip[3]], [0x50, 0x4b, 3, 4], 'capçalera ZIP');
+
+// --- Informe -----------------------------------------------------------------
+const rep = buildReport({
+  sessions: [{ workout_date: '2026-12-01', duration_seconds: 3600 }, { workout_date: '2026-12-08', duration_seconds: 1800 }],
+  sets: [{ exercise_id: 'e1', weight: 20, reps: 10 }, { exercise_id: 'e1', weight: 25, reps: 8 }, { exercise_id: 'e2', weight: 72, reps: 6 }, { exercise_id: 'e2', weight: 0, reps: 0 }, { exercise_id: 'e3', weight: 0, reps: 45 }],
+  exercises: [{ id: 'e1', name: 'Curl', tracking_type: 'external' }, { id: 'e2', name: 'Dominades <b>', tracking_type: 'bodyweight' }, { id: 'e3', name: 'Plancha', tracking_type: 'timed' }],
+  measurements: [{ measurement_date: '2026-11-01', weight_kg: 72 }, { measurement_date: '2026-12-01', weight_kg: 71 }],
+});
+eq([rep.sessions, rep.usableSets, rep.excludedSets, rep.volumeKg, rep.totalSeconds], [2, 4, 1, 400, 5400], 'informe: totals');
+eq([rep.weight.first, rep.weight.last], [72, 71], 'informe: pes corporal');
+eq(rep.exercises.find((e) => e.name === 'Plancha').maxSeconds, 45, 'informe: temps');
+eq(reportHTML(rep).includes('Dominades &lt;b&gt;'), true, 'informe: HTML escapat');
 
 print(`${pass} proves OK, ${fail} fallides`);
 if (fail) throw new Error('hi ha proves fallides');
