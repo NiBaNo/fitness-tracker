@@ -1,0 +1,18 @@
+// Sonda: obre la vista indicada a ?go= i escriu un informe (overflow, errors) a #probe-report.
+(async () => {
+  const q = new URLSearchParams(location.search), go = q.get('go') || 'dashboard', wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  await wait(900);
+  try {
+    if (go === 'training') { await window.openTraining('r1'); await wait(400); const idx = Number(q.get('ex') || 0); for (let i = 0; i < idx; i++) { document.querySelector('#t-next').click(); await wait(150); } }
+    else if (go.startsWith('view:')) document.querySelector(`.main-nav [data-view=${go.slice(5)}]`).click();
+    else if (go === 'day') { document.querySelector('.main-nav [data-view=calendar]').click(); await wait(200); document.querySelector('.cal-day.today').click(); }
+    else if (go === 'routine-edit') { document.querySelector('.main-nav [data-view=routines]').click(); await wait(200); document.querySelector('[data-act=edit]').click(); }
+    else if (go.startsWith('progress:')) { document.querySelector('.main-nav [data-view=progress]').click(); await wait(200); document.querySelector(`#pg-tab [data-v=${go.slice(9)}]`).click(); }
+  } catch (e) { window.__errors.push('probe: ' + e.message); }
+  await wait(900);
+  const vw = document.documentElement.clientWidth, over = [];
+  document.querySelectorAll('body *').forEach((el) => { const r = el.getBoundingClientRect(); if ((r.right > vw + 1 || r.left < -1)) over.push((el.closest('.modal-backdrop')?'M:':'P:') + el.tagName + '.' + (el.className?.baseVal ?? el.className) + ' ' + Math.round(r.left) + '→' + Math.round(r.right)); });
+  const pre = document.createElement('pre'); pre.id = 'probe-report';
+  pre.textContent = JSON.stringify({ vw, scrollW: document.documentElement.scrollWidth, docOverflow: document.documentElement.scrollWidth > vw, over: over.slice(0, 8), errors: window.__errors });
+  pre.style.cssText = 'position:fixed;left:0;bottom:0;z-index:9999;font-size:1px;color:transparent'; document.body.appendChild(pre);
+})();

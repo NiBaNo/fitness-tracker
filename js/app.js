@@ -234,6 +234,7 @@ function bindStaticEvents(){
     if(error) $("#login-error").textContent=error.message;
   });
   $("#logout-btn").onclick=async()=>{await db.auth.signOut()};
+  $("#logout-btn-m").onclick=async()=>{await db.auth.signOut()};
   $("#mobile-menu").onclick=()=>$(".sidebar").classList.toggle("open");
   $$(".nav-item,.profile-shortcut").forEach(btn=>btn.addEventListener("click",()=>{
     switchView(btn.dataset.view);

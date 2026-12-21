@@ -71,39 +71,64 @@ async function openTraining2(routineId, scheduledId = null, restoreDraft = null)
     const done = timers.rest.running && timers.rest.seconds >= target;
     $('#rest-box')?.classList.toggle('finished', done);
     if (done && !restAlerted) { restAlerted = true; beep(); }
+    $$('[data-t]').forEach((b) => { const w = timers[b.dataset.t]; b.closest('.tm')?.classList.toggle('running', w.running); });
     $$('[data-act]').forEach((b) => { const w = timers[b.dataset.t]; if (w && b.dataset.act === 'toggle') b.textContent = w.running ? 'Pausa' : (w.elapsedMs ? 'Reprèn' : 'Inicia'); });
+  }
+
+  let flashIdx = -1;
+  function askLeave() {
+    if ($('#t-leave-sheet')) return;
+    const el = document.createElement('div');
+    el.id = 't-leave-sheet'; el.className = 'ts-sheet-backdrop';
+    el.innerHTML = `<div class="ts-sheet" role="alertdialog" aria-modal="true"><h4>Sortir de l'entrenament?</h4>
+      <p>La sessió es desa com a esborrany i la podràs reprendre. El temps d'absència no compta.</p>
+      <button type="button" class="primary-btn" id="t-stay">Continuar entrenant</button>
+      <button type="button" class="ghost-btn" id="t-leave-ok">Sortir i desar l'esborrany</button></div>`;
+    $('.training-fullscreen').appendChild(el);
+    $('#t-stay').addEventListener('click', () => el.remove());
+    el.addEventListener('click', (e) => { if (e.target === el) el.remove(); });
+    $('#t-leave-ok').addEventListener('click', leave);
   }
 
   function render() {
     const idx = draft.currentIndex, ex = draft.exercises[idx], last = idx === draft.exercises.length - 1;
     const cols = LAYOUT[ex.trackingType] ?? LAYOUT.external;
-    const grid = `28px ${cols.map(() => '1fr').join(' ')} 34px 34px`;
-    const rows = ex.sets.map((s, i) => `<div class="set-grid ${s.completed ? 'completed-set' : ''}" data-i="${i}" style="grid-template-columns:${grid}">
-        <span class="set-number">${i + 1}</span>
-        ${cols.map(([f, , step]) => `<input data-f="${f}" type="number" min="0" step="${step}" inputmode="decimal" placeholder="${f === 'seconds' ? 's' : f === 'reps' ? 'reps' : 'kg'}" value="${esc(s[f])}">`).join('')}
-        <button type="button" class="set-kind ${s.kind === 'warmup' ? 'is-warmup' : ''}" data-act="kind" title="Escalfament">E</button>
-        <button type="button" class="set-complete ${s.completed ? 'is-complete' : ''}" data-act="done">${s.completed ? '✓' : '○'}</button>
+    const header = `<div class="set-header cols-${cols.length}"><span>SÈRIE</span>${cols.map(([, h]) => `<span>${h}</span>`).join('')}<span></span></div>`;
+    const rows = ex.sets.map((s, i) => `<div class="set-grid cols-${cols.length} ${s.completed ? 'completed-set' : ''} ${i === flashIdx ? 'just-done' : ''}" data-i="${i}">
+        <button type="button" class="set-kind ${s.kind === 'warmup' ? 'is-warmup' : ''}" data-act="kind" title="Toca per marcar escalfament" aria-label="Sèrie ${i + 1}${s.kind === 'warmup' ? ' (escalfament)' : ''}">${s.kind === 'warmup' ? 'E' : i + 1}</button>
+        ${cols.map(([f, h, step]) => `<input data-f="${f}" type="number" min="0" step="${step}" inputmode="decimal" enterkeyhint="next" aria-label="${h}" placeholder="${f === 'seconds' ? 's' : f === 'reps' ? 'reps' : 'kg'}" value="${esc(s[f])}">`).join('')}
+        <button type="button" class="set-complete ${s.completed ? 'is-complete' : ''}" data-act="done" aria-label="${s.completed ? 'Desmarcar sèrie' : 'Completar sèrie'}" aria-pressed="${s.completed}">${s.completed ? '✓' : ''}</button>
       </div>`).join('');
+    flashIdx = -1;
     const target = ex.trackingType === 'timed' ? (ex.targetDuration ? `${ex.targetDuration}s` : '—') : `${ex.targetRepsMin || '—'}–${ex.targetRepsMax || '—'} reps`;
+    const doneSets = ex.sets.filter((s) => s.completed).length;
+    const segs = draft.exercises.map((e, n) => `<i class="${n < idx ? 'done' : n === idx ? 'cur' : ''}"></i>`).join('');
+    const lastChips = ex.lastText ? ex.lastText.split(' · ').map((t) => `<span>${esc(t)}</span>`).join('') : '<em>Sense registre anterior</em>';
     modal(esc(draft.routineName), `<div class="training-fullscreen">
-      <div class="training-sticky-top">
-        <div class="training-heading"><button type="button" class="training-exit" id="t-exit" aria-label="Sortir de l'entrenament">×</button>
-          <div><span class="training-step">${idx + 1} / ${draft.exercises.length} · ${TRACKING_TYPES[ex.trackingType]?.label ?? ''}</span><h3 class="training-title">${esc(ex.name)}</h3><p>Objectiu: ${target} · ${ex.restSeconds ?? 90}s descans</p></div></div>
-        <div class="training-timer-wrap"><span>TOTAL</span><strong id="t-total">00:00</strong><button type="button" class="small-btn" data-t="total" data-act="toggle">Pausa</button></div>
+      <header class="ts-head">
+        <div class="ts-bar">
+          <button type="button" class="training-exit" id="t-exit" aria-label="Sortir de l'entrenament"><svg class="ic"><use href="#i-chev-down"/></svg></button>
+          <div class="ts-meta"><span class="training-step">${idx + 1} / ${draft.exercises.length}</span><span class="chip">${TRACKING_TYPES[ex.trackingType]?.label ?? ''}</span></div>
+          <div class="tm tm-total"><strong id="t-total">00:00</strong><button type="button" class="small-btn" data-t="total" data-act="toggle">Pausa</button></div>
+        </div>
+        <h3 class="training-title">${esc(ex.name)}</h3>
+        <p class="ts-target"><b>${target}</b><span>·</span>${ex.restSeconds ?? 90}s descans<span>·</span>${doneSets}/${ex.sets.length} sèries</p>
+        <div class="training-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${draft.exercises.length}" aria-valuenow="${idx}">${segs}</div>
+      </header>
+      <div class="ts-scroll">
+        <div class="tm-strip">
+          <div class="tm tm-rest" id="rest-box"><div class="tm-t"><span>DESCANS</span><strong id="t-rest">00:00</strong></div><div class="tm-b"><button type="button" class="small-btn" data-t="rest" data-act="toggle">Inicia</button><button type="button" class="small-btn" data-t="rest" data-act="reset" aria-label="Reinicia el descans">↺</button></div></div>
+          <div class="tm tm-ex"><div class="tm-t"><span>EXERCICI</span><strong id="t-exercise">00:00</strong></div><div class="tm-b"><button type="button" class="small-btn" data-t="exercise" data-act="toggle">Inicia</button><button type="button" class="small-btn" data-t="exercise" data-act="reset" aria-label="Reinicia el temps de l'exercici">↺</button></div></div>
+        </div>
+        <div class="training-previous"><span>ÚLTIMA SESSIÓ</span><div class="prev-chips">${lastChips}</div></div>
+        <div class="training-set-list">${header}${rows}</div>
+        <div class="training-row-actions"><button type="button" class="ghost-btn" id="t-add">+ Afegir sèrie</button><button type="button" class="ghost-btn" id="t-remove">− Treure l'última</button></div>
       </div>
-      <div class="timer-row">
-        <div class="timer-box" id="rest-box"><span>DESCANS</span><strong id="t-rest">00:00</strong><div><button type="button" class="small-btn" data-t="rest" data-act="toggle">Inicia</button><button type="button" class="small-btn" data-t="rest" data-act="reset">Reinicia</button></div></div>
-        <div class="timer-box"><span>EXERCICI</span><strong id="t-exercise">00:00</strong><div><button type="button" class="small-btn" data-t="exercise" data-act="toggle">Inicia</button><button type="button" class="small-btn" data-t="exercise" data-act="reset">Reinicia</button></div></div>
-      </div>
-      <div class="training-progress"><i style="width:${(idx / draft.exercises.length) * 100}%"></i></div>
-      <div class="training-previous"><span>ÚLTIMA SESSIÓ</span><strong>${esc(ex.lastText || 'Sense registre anterior')}</strong></div>
-      <div class="training-set-list"><div class="set-header" style="grid-template-columns:${grid}"><span>#</span>${cols.map(([, h]) => `<span>${h}</span>`).join('')}<span>E</span><span></span></div>${rows}</div>
-      <div class="training-row-actions"><button type="button" class="ghost-btn" id="t-add">+ Afegir sèrie</button><button type="button" class="ghost-btn" id="t-remove">− Treure l'última</button></div>
-      <div class="training-bottom-actions">${idx > 0 ? '<button type="button" class="secondary-btn" id="t-prev">← Anterior</button>' : '<button type="button" class="secondary-btn" id="t-close">Tancar</button>'}<button type="button" class="primary-btn" id="t-next">${last ? 'Finalitzar entrenament' : 'Següent exercici'} →</button></div>
+      <div class="training-bottom-actions">${idx > 0 ? '<button type="button" class="secondary-btn" id="t-prev" aria-label="Exercici anterior">←</button>' : '<button type="button" class="secondary-btn" id="t-close" aria-label="Tancar">✕</button>'}<button type="button" class="primary-btn" id="t-next">${last ? 'Finalitzar entrenament' : 'Següent exercici'} →</button></div>
     </div>`);
     $('#modal-close')?.addEventListener('click', leave);
-    $('#t-exit')?.addEventListener('click', leave);
-    $('#t-close')?.addEventListener('click', leave);
+    $('#t-exit')?.addEventListener('click', askLeave);
+    $('#t-close')?.addEventListener('click', askLeave);
     $('#t-prev')?.addEventListener('click', () => { draft.currentIndex -= 1; save(); render(); });
     $('#t-add')?.addEventListener('click', () => { ex.sets.push(emptySet()); save(); render(); });
     $('#t-remove')?.addEventListener('click', () => { if (ex.sets.length > 1) { ex.sets.pop(); save(); render(); } });
@@ -126,6 +151,7 @@ async function openTraining2(routineId, scheduledId = null, restoreDraft = null)
           s.completed = true;
           timers.exercise.reset(); timers.rest.reset().start(); restAlerted = false;
         }
+        flashIdx = s.completed ? i : -1;
         save(); render();
       });
     });
