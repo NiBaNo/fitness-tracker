@@ -272,7 +272,7 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
 /* ---------- 10. Rutines -------------------------------------------------- */
 .routine-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
 .routine-row{position:relative;display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:center;padding:16px 16px 14px;border:1px solid var(--border);border-radius:var(--r-lg);background:linear-gradient(180deg,var(--surface-2),var(--surface));box-shadow:var(--e2);transition:border-color var(--t-fast),transform var(--t-fast) var(--ease)}
-.routine-row:hover{border-color:var(--border-strong);transform:translateY(-1px)}
+.routine-row:hover{border-color:var(--border-strong)}
 .routine-color{width:6px;align-self:stretch;border-radius:4px;grid-row:1/3}
 .routine-main{min-width:0}.routine-main strong{display:block;font-family:var(--font-display);font-size:var(--fs-lg);letter-spacing:-.2px}
 .routine-main span{display:block;color:var(--muted);font-size:var(--fs-xs);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -514,7 +514,7 @@ input[type=color]{padding:5px;cursor:pointer}
 html{overflow-x:hidden;max-width:100%}
 body{max-width:100%}
 .app-shell,.main-content{max-width:100%}
-.main-content,.page-view{overflow-x:clip}
+.main-content{overflow-x:clip;min-height:100vh;min-height:100dvh}
 .card,.hero-card,.measure-row,.hist-card,.day-entry,.routine-row,.modal-body{overflow-wrap:anywhere}
 .bottom-nav{width:100%;max-width:100%}
 .modal-backdrop{max-width:100%;overflow:hidden}
@@ -527,3 +527,10 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
 .chip-check input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
 .chip-check:has(input:checked){background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent);font-weight:800}
 .field .seg{display:flex;width:100%}.field .seg button{flex:1}
+
+/* Menú contextual de les rutines: ha de quedar per sobre de les targetes següents */
+.routine-row{z-index:0}
+.routine-row:has(.ctx-menu:not([hidden])){z-index:40}
+.ctx-menu.up{top:auto;bottom:calc(100% + 6px);transform-origin:bottom right}
+@media(hover:hover){.routine-row:hover{transform:translateY(-1px)}}
+@media(hover:none){.routine-row:hover{transform:none}}

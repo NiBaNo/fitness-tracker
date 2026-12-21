@@ -75,6 +75,7 @@ export function bindCtxMenus(root) {
   const closeAll = () => root.querySelectorAll('.ctx-menu').forEach((m) => { m.hidden = true; m.previousElementSibling?.setAttribute('aria-expanded', 'false'); });
   root.querySelectorAll('[data-ctx]').forEach((b) => b.addEventListener('click', (e) => {
     e.stopPropagation(); const m = b.nextElementSibling, open = m.hidden; closeAll(); m.hidden = !open; b.setAttribute('aria-expanded', String(open));
+    m.classList.remove('up'); if (open && m.getBoundingClientRect().bottom > window.innerHeight - 84) m.classList.add('up'); // sense espai a sota (barra inferior): s'obre cap amunt
   }));
   root.querySelectorAll('.ctx-menu button').forEach((b) => b.addEventListener('click', closeAll));
   document.addEventListener('click', closeAll, { once: true });
