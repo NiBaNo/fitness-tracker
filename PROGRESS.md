@@ -13,7 +13,7 @@ Branca: `ft-2.0`. Aquest document es manté actualitzat a cada fase.
 | Generador de rutines | Feta |
 | Inici nou i editor compacte | Feta |
 | Proves locals i captures | Fetes (falta prova en telèfon real) |
-| Publicació a `main` | Pendent de confirmació |
+| Publicació a `main` | Feta el 22-12-2026; pendent de revisió al telèfon |
 
 ## Historial anterior (pot estar desfasat: l'esquema 2.0 ja és a producció)
 
