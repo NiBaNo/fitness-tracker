@@ -53,7 +53,7 @@
     return p;
   };
   window.supabase = { createClient: () => ({
-    auth: { getSession: async () => ({ data: { session: { user: { id: uid, email: 'test@example.com' } } } }), onAuthStateChange: () => {}, signOut: async () => {}, signInWithPassword: async () => ({}) },
+    auth: { getSession: async () => ({ data: { session: { user: { id: uid, email: 'test@example.com' } } } }), onAuthStateChange: (cb) => { window.__auth = () => cb('SIGNED_IN', { user: { id: uid, email: 'test@example.com' } }); }, signOut: async () => {}, signInWithPassword: async () => ({}) },
     from: builder, rpc: async () => ({ data: null, error: null }),
   }) };
   window.__errors = [];

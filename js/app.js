@@ -217,6 +217,9 @@ async function init(){
   else showAuth();
 
   db.auth.onAuthStateChange(async (_event, session)=>{
+    // Supabase repeteix l'esdeveniment cada vegada que es torna a l'app (i en renovar el token):
+    // si l'usuari ja és dins, no es torna a carregar res ni es pregunta per reprendre.
+    if(session && state.user?.id===session.user.id){ state.user=session.user; return; }
     if(session) await enterApp(session.user);
     else showAuth();
   });
@@ -225,6 +228,7 @@ async function init(){
 }
 
 function showAuth(){
+  state.user=null;
   hide($("#app-view")); show($("#auth-view"));
 }
 async function enterApp(user){

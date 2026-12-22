@@ -21,6 +21,14 @@
       const before = document.querySelectorAll('.rx-item').length; document.querySelector('[data-rm="0"]').click(); const after = document.querySelectorAll('.rx-item').length; calls.length = 0;
       document.querySelector('#save-routine').click(); await wait(200); const saved = calls.filter((c) => c.startsWith('save_routine'));
       window.__errors.push(`gen:${before}->${after} ${saved.join()} programat=${calls.some((c) => c.includes('insert'))} modal=${!!document.querySelector('#routine-form')}`); }
+    else if (go === 'flow:resume') { // tornar a l'app a mig entrenament: Supabase repeteix l'esdeveniment de sessió
+      const secs = () => { const [m, s] = document.querySelector('#t-total').textContent.split(':').map(Number); return m * 60 + s; };
+      const monotonic = async () => { let prev = secs(), back = 0; for (let i = 0; i < 12; i++) { await wait(130); const now = secs(); if (now < prev) back++; prev = now; } return back; };
+      await window.openTraining('r1'); await wait(1200); window.__auth(); await wait(300);
+      const asked = !!document.querySelector('#resume-continue'); if (asked) { document.querySelector('#resume-continue').click(); await wait(600); }
+      const a = await monotonic();
+      await window.openTraining('r1'); await wait(600); const b = await monotonic(); // obrir-lo dues vegades tampoc no ha de duplicar rellotges
+      window.__errors.push(`resume:pregunta=${asked} enrere=${a} enrere2=${b} obert=${!!document.querySelector('.training-fullscreen')}`); }
     else if (go === 'export') { let out = ''; window.open = () => ({ document: { write: (h) => { out += h; }, open: () => { out = ''; }, close() {} }, focus() {}, print() {}, close() { out = 'CLOSED'; } }); document.querySelector('[data-view=profile]').click(); await wait(300); document.querySelector('#exp-pdf').click(); await wait(600); window.__errors.push('pdf:' + out.length + ':' + (out.includes('id="method"') ? 'complet' : out.slice(0, 80))); }
     else if (go === 'session-detail') { document.querySelector('[data-view=progress]').click(); await wait(200); document.querySelector('#pg-tab [data-v=history]').click(); await wait(200); document.querySelector('[data-sid]').click(); }
     else if (go === 'picker') { document.querySelector('[data-view=routines]').click(); await wait(200); document.querySelector('[data-act=edit]').click(); await wait(500); document.querySelector('#add-ex').click(); }

@@ -40,7 +40,11 @@ async function newDraft(routineId, scheduledId) {
   return createDraft({ routine, items, scheduledId, workoutDate: todayISO(), now: Date.now(), lastByExercise: await loadLastByExercise(items) });
 }
 
+// Només hi pot haver un entrenament en marxa: dos rellotges alhora s'alternarien a la pantalla.
+let stopActive = null;
+
 async function openTraining2(routineId, scheduledId = null, restoreDraft = null) {
+  stopActive?.();
   const key = draftKey(state.user.id);
   let draft = restoreDraft ? normalizeDraft(restoreDraft) : null;
   if (!draft) { try { draft = normalizeDraft(JSON.parse(localStorage.getItem(key) || 'null')); } catch (e) { draft = null; } }
@@ -59,7 +63,10 @@ async function openTraining2(routineId, scheduledId = null, restoreDraft = null)
   } else if (!timers.total.running && timers.total.elapsedMs === 0) timers.total.start();
   let tick = null, restAlerted = false;
   const save = () => { draft.timers = timers.snapshot(); draft.heartbeat = Date.now(); localStorage.setItem(key, JSON.stringify(draft)); };
-  const stopTicking = () => { clearInterval(tick); tick = null; };
+  // En passar a segon pla es desa l'instant exacte, per si el mòbil tanca la pàgina.
+  const onHide = () => { if (document.hidden && tick) save(); };
+  const stopTicking = () => { clearInterval(tick); tick = null; document.removeEventListener('visibilitychange', onHide); };
+  stopActive = stopTicking;
   const leave = () => { stopTicking(); save(); closeModal(); };
 
   function paintTimers() {
@@ -164,7 +171,11 @@ async function openTraining2(routineId, scheduledId = null, restoreDraft = null)
       if (!last) { draft.currentIndex = idx + 1; timers.exercise.reset(); save(); render(); } else await finish();
     });
     let beats = 0;
-    stopTicking(); paintTimers(); tick = setInterval(() => { paintTimers(); if (++beats % 10 === 0) save(); }, 500); // batec cada ~5 s: si es tanca l'app, no es perd ni s'infla el temps
+    stopTicking(); paintTimers(); document.addEventListener('visibilitychange', onHide);
+    tick = setInterval(() => {
+      if (!$('.training-fullscreen')) return stopTicking(); // la pantalla s'ha tancat per una altra via
+      paintTimers(); if (++beats % 10 === 0) save();
+    }, 500); // batec cada ~5 s: si es tanca l'app, no es perd ni s'infla el temps
   }
 
   async function finish() {
@@ -194,6 +205,7 @@ window.openTraining = async function (routineId, scheduledId = null, restoreDraf
 };
 
 window.resumeActiveWorkout = async function () {
+  if ($('.training-fullscreen')) return; // ja hi ets
   if (!state.user || !(await checkSchema())) return legacyResume();
   const key = draftKey(state.user.id);
   let draft = null;
