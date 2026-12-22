@@ -120,3 +120,41 @@ export function analyzeMuscles(events, today, cfg = INTEL_CONFIG) {
 export function unclassified(reads, exercisesById) {
   return [...new Set(reads.map((r) => r.exercise_id))].map((id) => exercisesById[id]).filter((e) => e && !e.muscle_group).map((e) => e.name);
 }
+
+/** Volum per grup entre dues dates (incloses): sèries, sèries ponderades, dies i exercicis que hi contribueixen. */
+export function periodDistribution(events, from, to, cfg = INTEL_CONFIG) {
+  const out = Object.fromEntries(GROUPS.map((g) => [g, { group: g, sets: 0, weighted: 0, sessions: new Set(), exercises: new Map() }]));
+  const all = new Set();
+  for (const e of events) {
+    if (e.date < from || e.date > to) continue;
+    all.add(e.session_id);
+    for (const [g, w] of Object.entries(e.groups)) {
+      const s = out[g]; s.sets++; s.weighted += w; s.sessions.add(e.session_id);
+      const x = s.exercises.get(e.exercise_id) ?? { id: e.exercise_id, sets: 0, weighted: 0, role: w >= cfg.primaryWeight ? 'primary' : 'secondary' };
+      x.sets++; x.weighted += w; s.exercises.set(e.exercise_id, x);
+    }
+  }
+  for (const s of Object.values(out)) {
+    s.sessions = s.sessions.size;
+    s.exercises = [...s.exercises.values()].sort((a, b) => b.weighted - a.weighted);
+  }
+  return { groups: out, sessions: all.size };
+}
+
+/** Les últimes sessions que han treballat un grup, amb la càrrega comparada amb l'habitual. */
+export function groupSessions(events, group, today, limit = 4, cfg = INTEL_CONFIG) {
+  const bySession = new Map();
+  for (const e of events) {
+    if (!(group in e.groups) || e.date > today) continue;
+    const w = e.groups[group];
+    const s = bySession.get(e.session_id) ?? { session_id: e.session_id, date: e.date, weighted: 0, load: 0, exercises: new Map() };
+    s.weighted += w; s.load += w * e.intensity;
+    s.exercises.set(e.exercise_id, (s.exercises.get(e.exercise_id) ?? 0) + 1);
+    bySession.set(e.session_id, s);
+  }
+  const all = [...bySession.values()].sort((a, b) => b.date.localeCompare(a.date));
+  const ref = all.filter((s) => daysBetween(s.date, today) <= cfg.recovery.referenceDays).map((s) => s.load);
+  const usual = ref.length >= cfg.recovery.minReferenceSessions ? median(ref) : null;
+  return all.slice(0, limit).map((s) => ({ ...s, exercises: [...s.exercises].map(([id, sets]) => ({ id, sets })),
+    relative: usual == null ? null : s.load > usual * cfg.load.above ? 'above' : s.load < usual * cfg.load.below ? 'below' : 'usual' }));
+}

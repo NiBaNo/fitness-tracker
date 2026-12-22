@@ -534,3 +534,56 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
 .ctx-menu.up{top:auto;bottom:calc(100% + 6px);transform-origin:bottom right}
 @media(hover:hover){.routine-row:hover{transform:translateY(-1px)}}
 @media(hover:none){.routine-row:hover{transform:none}}
+
+/* Selector d'exercicis: cerca a tota l'amplada i dos filtres a sota */
+.picker-tools{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.picker-tools input{grid-column:1/-1}
+
+/* Inici */
+.dash{display:grid;gap:var(--sp-3,12px);grid-template-columns:minmax(0,1fr)}
+.dash>*,.dash-cols>section{min-width:0;margin:0}
+.dash section .section-head{margin:8px 0 10px}
+.dash-hero{min-height:0}
+.dash-hero p b{color:var(--text)}
+.dash-hero .hero-actions{display:flex;flex-wrap:wrap;gap:8px}
+.dash-quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.dash-quick button{min-height:44px;padding:0 6px}
+button.dash-week,button.dash-body{display:block;width:100%;text-align:left;color:inherit;cursor:pointer;font:inherit}
+.dash-week .week-strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:0;background:none;border:0;box-shadow:none}
+.dash-week .wk>span{display:block}
+.dash-nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--border);text-align:center;font-size:var(--fs-2xs);color:var(--muted)}
+.dash-nums b{display:block;font:800 var(--fs-xl) var(--font-display);color:var(--text)}
+button.dash-body{display:flex;align-items:center;gap:16px}
+.dash-figs{display:flex;gap:6px;flex:none}.dash-fig{width:52px;height:126px}
+.dash-body-text{display:grid;gap:8px;min-width:0;font-size:var(--fs-xs,12px);line-height:1.45}
+.dash-body-text .eyebrow{margin:0}
+.dash-body-text i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px}
+.dash-body-text em{font-style:normal;color:var(--accent);font-weight:700}
+.dash-tips{display:grid;gap:8px}
+.dash-tips .tip{margin:0}
+.dash-next{margin:10px 2px 0;font-size:var(--fs-sm);color:var(--muted);line-height:1.5}.dash-next b{color:var(--text)}
+.dash-cols{display:grid;gap:var(--sp-3,12px);grid-template-columns:minmax(0,1fr)}
+.dash-line{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.dash-line span,.dash-last p{color:var(--muted);font-size:var(--fs-sm)}
+.dash-last p{margin:4px 0 8px}
+.dash-weight{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.dash-weight strong{display:block;font:800 var(--fs-xl) var(--font-display)}
+.dash-weight small{display:block;color:var(--muted);font-size:var(--fs-2xs)}
+.dash-spark{flex:1;min-width:80px;height:36px}
+.dash-spark polyline{fill:none;stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+@media(min-width:900px){
+  .dash{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+  .dash-hero,.dash-quick,.dash-cols{grid-column:1/-1}
+  .dash-cols{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+/* Ajustos: xips del generador, files del selector i capçalera dels exercicis de la rutina */
+.gen-form .chip-check{flex:1 0 auto;padding:0 14px;white-space:nowrap}
+.gen-form .mini-label{margin-bottom:6px}
+.exercise-option{justify-content:flex-start}
+.exercise-option>span:not(.rx-tools){flex:1;min-width:0;text-align:left}
+.exercise-option>input[type=checkbox]{flex:none;width:20px;height:20px}
+.rx-head{flex-wrap:wrap}
+.rx-head strong{flex:1 0 100%;line-height:1.5}
+.rx-head .rx-tools{margin-left:auto}
+.head-actions{display:flex;flex-wrap:wrap;gap:8px}.head-actions button{white-space:nowrap;flex:1 0 auto}

@@ -2,6 +2,7 @@
 import { interpretSet, isUsable, volumeKg } from './tracking.js';
 import { performanceScore, detectPRs, stagnation } from './stats.js';
 import { addDays } from './calendar.js';
+import { classifyTrend } from './intel/trend.js';
 
 export function periodStart(period, today) {
   return { '4w': addDays(today, -28), '12w': addDays(today, -84), '6m': addDays(today, -182), '1y': addDays(today, -365), all: '0000-00-00' }[period] ?? '0000-00-00';
@@ -51,12 +52,13 @@ export function exerciseReport(items, exerciseId, from = '0000-00-00') {
   const allBest = new Map();
   for (const i of all.filter((x) => isUsable(x.read) && x.set_kind !== 'warmup')) {
     const sc = performanceScore(i.read); if (sc == null) continue;
-    const s = allBest.get(i.session_id) ?? { date: i.date, score: -Infinity }; s.score = Math.max(s.score, sc); allBest.set(i.session_id, s);
+    const s = allBest.get(i.session_id) ?? { date: i.date, score: -Infinity }; if (sc > s.score) { s.score = sc; s.label = labelOf(i.read); } allBest.set(i.session_id, s);
   }
   return {
     sessions, prs: prEvents.map((e) => ({ date: all[e.index].date, kind: e.kind, value: e.value })).filter((p) => p.date >= from),
     hasPRInRange: [...prDates].some((d) => d >= from),
     stagnation: stagnation([...allBest.values()].sort((a, b) => a.date.localeCompare(b.date))),
+    trend: classifyTrend([...allBest.values()].sort((a, b) => a.date.localeCompare(b.date))),
     excluded: all.filter((i) => i.date >= from && !isUsable(i.read)).length,
     totals: sessions.reduce((a, s) => ({ sets: a.sets + s.sets, reps: a.reps + s.reps, seconds: a.seconds + s.seconds, volumeKg: a.volumeKg + s.volumeKg }), { sets: 0, reps: 0, seconds: 0, volumeKg: 0 }),
   };

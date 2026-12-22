@@ -1,5 +1,6 @@
 // Pantalla d'entrenament 2.0 (mòdul ES). Substitueix openTraining/resumeActiveWorkout d'app.js
 // només si l'esquema 2.0 és present a Supabase; si no, l'app continua amb la versió antiga.
+import { helpBtn } from './exercise-help.js';
 import { SessionTimers, formatClock } from './lib/timers.js';
 import { TRACKING_TYPES } from './lib/tracking.js';
 import { checkSchema } from './schema.js';
@@ -100,7 +101,7 @@ async function openTraining2(routineId, scheduledId = null, restoreDraft = null)
         <button type="button" class="set-complete ${s.completed ? 'is-complete' : ''}" data-act="done" aria-label="${s.completed ? 'Desmarcar sèrie' : 'Completar sèrie'}" aria-pressed="${s.completed}">${s.completed ? '✓' : ''}</button>
       </div>`).join('');
     flashIdx = -1;
-    const target = ex.trackingType === 'timed' ? (ex.targetDuration ? `${ex.targetDuration}s` : '—') : `${ex.targetRepsMin || '—'}–${ex.targetRepsMax || '—'} reps`;
+    const target = ex.trackingType === 'timed' ? (ex.targetDuration ? `${ex.targetDuration}s` : 'Sense temps objectiu') : ex.targetRepsMin || ex.targetRepsMax ? `${ex.targetRepsMin || '—'}–${ex.targetRepsMax || '—'} reps` : 'Reps lliures';
     const doneSets = ex.sets.filter((s) => s.completed).length;
     const segs = draft.exercises.map((e, n) => `<i class="${n < idx ? 'done' : n === idx ? 'cur' : ''}"></i>`).join('');
     const lastChips = ex.lastText ? ex.lastText.split(' · ').map((t) => `<span>${esc(t)}</span>`).join('') : '<em>Sense registre anterior</em>';
@@ -111,7 +112,7 @@ async function openTraining2(routineId, scheduledId = null, restoreDraft = null)
           <div class="ts-meta"><span class="training-step">${idx + 1} / ${draft.exercises.length}</span><span class="chip">${TRACKING_TYPES[ex.trackingType]?.label ?? ''}</span></div>
           <div class="tm tm-total"><strong id="t-total">00:00</strong><button type="button" class="small-btn" data-t="total" data-act="toggle">Pausa</button></div>
         </div>
-        <h3 class="training-title">${esc(ex.name)}</h3>
+        <h3 class="training-title">${esc(ex.name)}${helpBtn(ex.exerciseId)}</h3>
         <p class="ts-target"><b>${target}</b><span>·</span>${ex.restSeconds ?? 90}s descans<span>·</span>${doneSets}/${ex.sets.length} sèries</p>
         <div class="training-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${draft.exercises.length}" aria-valuenow="${idx}">${segs}</div>
       </header>

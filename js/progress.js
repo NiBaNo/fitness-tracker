@@ -1,4 +1,5 @@
 // Progrés 2.0: exercicis (PR, estancament prudent), músculs, pes corporal (CRUD + mitjanes) i historial.
+import { TREND_STATUS } from './lib/intel/trend.js';
 import { schemaIsReady } from './schema.js';
 import { buildReads, exerciseReport, periodStart, weightAverages, PR_LABELS } from './lib/history.js';
 import { muscleDistribution, PRIMARY_WEIGHT, SECONDARY_WEIGHT } from './lib/stats.js';
@@ -28,14 +29,14 @@ function exerciseTab(reads, from) {
   if (!exs.some((e) => e.id === ui.exerciseId)) ui.exerciseId = exs[0].id;
   const ex = exs.find((e) => e.id === ui.exerciseId), rep = exerciseReport(reads, ex.id, from), type = ex.tracking_type;
   const t = rep.totals;
-  const hint = { progressing: 'good', stable: '', declining: '', insufficient: '' }[rep.stagnation.status];
+  const hint = rep.trend.status === 'progression' ? 'good' : '';
   return `<div class="card"><div class="toolbar"><select id="pg-ex">${exs.map((e) => `<option value="${e.id}" ${e.id === ex.id ? 'selected' : ''}>${esc2(e.name)}</option>`).join('')}</select><span class="chip">${TRACKING_TYPES[type]?.label ?? ''}</span></div>
     <div class="kpi-grid"><div class="kpi"><span>SESSIONS</span><strong>${rep.sessions.length}</strong></div><div class="kpi"><span>SÈRIES</span><strong>${t.sets}</strong></div>
       ${type === 'timed' ? `<div class="kpi"><span>TEMPS TOTAL</span><strong>${nf(t.seconds / 60)} min</strong></div>` : `<div class="kpi"><span>REPETICIONS</span><strong>${t.reps}</strong></div>`}
       ${type === 'external' ? `<div class="kpi"><span>VOLUM</span><strong>${nf(t.volumeKg, 0)} kg</strong></div>` : ''}<div class="kpi"><span>RÈCORDS</span><strong>${rep.prs.length}</strong></div></div>
     <h4 class="mini-title">Millor de cada sessió · ${UNIT[type]}</h4>
     ${lineChart(rep.sessions.map((s) => ({ label: fmtDay(s.date), value: type === 'assisted' ? -s.score : s.score })), { unit: UNIT[type] })}
-    <div class="hint ${hint}">${esc2(rep.stagnation.message)}</div>
+    <div class="hint ${hint}"><b>${TREND_STATUS[rep.trend.status]}.</b> ${esc2(rep.trend.message)}</div>
     ${rep.excluded ? `<div class="hint">${rep.excluded} sèries antigues sense dades fiables (buides o sense pes) no s'inclouen.</div>` : ''}
     ${type !== 'external' ? '<div class="hint">En aquest tipus d\'exercici no es calcula volum en kg: es mostren repeticions o segons.</div>' : ''}</div>
     <div class="two-col"><div><div class="section-head"><h3>Rècords</h3><span>${rep.prs.length}</span></div><div class="card">${[...rep.prs].reverse().slice(0, 10).map((p) => `<div class="measure-row"><span>${PR_LABELS[p.kind] ?? p.kind}</span><strong>${nf(p.value, 1)} · ${fmtDay(p.date)}</strong></div>`).join('') || '<div class="empty">Sense rècords al període.</div>'}</div></div>

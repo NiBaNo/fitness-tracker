@@ -1,0 +1,33 @@
+import { CATALOG, equipmentOf } from '../js/lib/catalog.js';
+import { generateRoutine, prescribe, historyByExercise } from '../js/lib/generator.js';
+import { analyzeMuscles } from '../js/lib/intel/engine.js';
+import { validateRoutine, itemsToPayload } from '../js/lib/routines.js';
+let fail = 0, n = 0;
+const ok = (c, m) => { n++; if (!c) { fail++; print('FALLA: ' + m); } };
+const exercises = CATALOG.map((c, i) => ({ ...c, id: 'e' + i }));
+const id = (name) => exercises.find((e) => e.name === name);
+const today = '2026-12-22';
+const muscles = analyzeMuscles([], today);
+const set = (ex, date, load, reps) => ({ exercise_id: ex.id, session_id: ex.id + date, date, set_kind: 'working', read: { type: ex.tracking_type, level: 'ok', loadKg: load, reps, seconds: null } });
+const curl = id('Curl de bíceps con mancuernas');
+const hist = (load, reps) => historyByExercise([set(curl, '2026-12-01', load, reps), set(curl, '2026-12-08', load, reps), set(curl, '2026-12-08', load, reps)], today).get(curl.id);
+ok(prescribe(curl, hist(10, 10), 'hypertrophy').target_weight === '10', '10 kg × 10 → 10 kg');
+ok(Number(prescribe(curl, hist(10, 10), 'strength').target_weight) <= 11, 'força no dispara el pes');
+ok(Number(prescribe(curl, hist(10, 20), 'hypertrophy').target_weight) <= 10, 'no proposa un pes mai fet');
+ok(Number(prescribe(curl, hist(10, 4), 'hypertrophy').target_weight) < 10, 'menys reps que el rang → baixa el pes');
+ok(prescribe(curl, [], 'hypertrophy').target_weight === '', 'sense historial, pes buit');
+ok(prescribe(curl, hist(10, 10), 'maintenance').target_sets === 2, 'sèries habituals');
+for (const goal of ['hypertrophy', 'strength', 'maintenance']) for (const focus of ['full', 'upper', 'lower', 'balance']) for (const size of ['short', 'medium', 'long']) {
+  const r = generateRoutine({ goal, focus, size, exercises, reads: [], muscles, today });
+  const want = { short: 4, medium: 6, long: 8 }[size];
+  ok(r.items.length === want, `${goal}/${focus}/${size}: ${r.items.length} exercicis`);
+  ok(new Set(r.items.map((i) => i.exercise_id)).size === r.items.length, `${goal}/${focus}: repetits`);
+  ok(!validateRoutine(r.name, r.items).length, `${goal}/${focus}/${size}: ${validateRoutine(r.name, r.items)[0]}`);
+  ok(itemsToPayload(r.items).every((p) => p.exercise_id && p.target_sets >= 2), 'payload');
+  ok(r.items.every((i) => i.target_weight === ''), 'sense historial no hi ha pesos');
+}
+const db = generateRoutine({ focus: 'full', equipment: ['Mancuernas'], exercises, reads: [], muscles, today });
+ok(db.items.every((i) => equipmentOf(exercises.find((e) => e.id === i.exercise_id)) === 'Mancuernas'), 'respecta el material');
+ok(generateRoutine({ exercises, reads: [], muscles, today, routineNames: ['Full body · Hipertròfia'] }).name === 'Full body · Hipertròfia 2', 'nom sense repetir');
+print(fail ? `${fail} errors` : `OK: ${n} comprovacions del generador`);
+if (fail) throw new Error('tests');

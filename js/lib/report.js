@@ -7,7 +7,7 @@ import { INTEL_CONFIG as CFG, REGIONS } from './intel/config.js';
 import { GROUPS, buildEvents, analyzeMuscles, daysBetween, unclassified, involvement } from './intel/engine.js';
 import { exerciseTrends, records, recommendations, TREND_LABEL } from './intel/insights.js';
 import { routineDistribution } from './intel/routine.js';
-import { MUSCLES, SILHOUETTE } from '../anatomy/paths.js';
+import { staticFigure } from '../anatomy/figure.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 const nf = (n, d = 1) => (n == null || !Number.isFinite(Number(n)) ? '—' : Number(n).toLocaleString('ca-ES', { maximumFractionDigits: d }));
@@ -47,14 +47,7 @@ function line(points, { height = 140, width = 700, unit = '' } = {}) {
     <text class="ax" x="46" y="${height - 6}">${day(points[0].date)}</text><text class="ax" x="${width - 14}" y="${height - 6}" text-anchor="end">${day(points.at(-1).date)}</text></svg>`;
 }
 
-/** Figura anatòmica estàtica. fill(grup) → color. */
-function figure(view, fill, cls = '') {
-  const mirror = 'matrix(-1 0 0 1 200 0)';
-  return `<svg class="body ${cls}" viewBox="14 2 172 418"><g fill="#eceef2"><path d="${SILHOUETTE}"/><path d="${SILHOUETTE}" transform="${mirror}"/><ellipse cx="100" cy="29" rx="15" ry="20"/></g>${MUSCLES[view].map((m) => {
-    const f = (m.group && fill(m.group)) || '#d5d8de';
-    return `<path d="${m.d}" fill="${f}" stroke="#fff" stroke-width=".9"/><path d="${m.d}" fill="${f}" stroke="#fff" stroke-width=".9" transform="${mirror}"/>`;
-  }).join('')}</svg>`;
-}
+const figure = (view, fill, cls = '') => staticFigure(view, fill, { cls });
 const bodyPair = (title, fill, legend) => `<div class="bodycard"><h3>${title}</h3><div class="pair"><figure>${figure('front', fill)}<figcaption>Frontal</figcaption></figure><figure>${figure('back', fill)}<figcaption>Posterior</figcaption></figure></div><div class="legend">${legend}</div></div>`;
 const chip = (c, l) => `<span><i style="background:${c}"></i>${l}</span>`;
 const ramp = (v, max) => (v ? `rgb(${[[210, 77], [236, 143], [180, 18]].map(([a, b]) => Math.round(a + (b - a) * Math.min(1, v / (max || 1)))).join(',')})` : null);

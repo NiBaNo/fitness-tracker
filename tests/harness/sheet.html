@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/css/design.css"><link rel="stylesheet" href="/css/exercise-help.css">
+<style>body{margin:0;background:var(--bg,#0d0f12);color:#fff;font:10px sans-serif;display:grid;grid-template-columns:repeat(6,1fr);gap:4px}figure{margin:0;background:#161a20}svg{width:50%;}</style>
+<body><script type="module">
+import {CATALOG,EQUIPMENT} from '/js/lib/catalog.js';import {PATTERNS} from '/js/anim/patterns.js';import {renderFrame,VIEWBOX} from '/js/anim/rig.js';
+const keys=Object.keys(PATTERNS);const from=+(new URLSearchParams(location.search).get('from')||0);
+for(const k of keys.slice(from,from+48)){const c=CATALOG.find(c=>c.anim===k);const m={};if(c){c.muscles_secondary.forEach(g=>m[g]='s');m[c.muscle_group]='p';}
+document.body.insertAdjacentHTML('beforeend',`<figure>${[0,1].map(t=>`<svg class="ex-fig" viewBox="${VIEWBOX}">${renderFrame(k,{muscles:m,equipment:c?.equipment,t})}</svg>`).join('')}<figcaption>${k}</figcaption></figure>`)}
+</script>

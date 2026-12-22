@@ -88,3 +88,7 @@ freqüència i volum, mapa muscular, fitxa per múscul, progressió per exercici
 de sessions i metodologia. S'obre en una finestra nova; «Desa com a PDF» es fa des del diàleg d'impressió.
 Només llegeix dades. Inclou el nom i tot l'historial: convé revisar-lo abans d'enviar-lo.
 
+
+## Actualització desembre 2026
+Les tendències d'exercici es classifiquen amb `js/lib/intel/trend.js` (progressió, estabilitat, possible
+estancament, possible regressió) i la pestanya Distribució permet triar període. Detall a `RENOVACIO_2026-12.md`.

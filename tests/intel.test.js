@@ -54,10 +54,10 @@ ok(normal.pct < 90 && big.pct < normal.pct, `48 h: ${normal.pct} / ${big.pct}`);
 eq(estimateRecovery('quads', [{ date: today, load: 3 }], today).confidence, 'low', 'poc historial = baixa fiabilitat');
 
 const trends = exerciseTrends(reads, ex, today);
-eq([trends.length, trends[0].status], [1, 'rising'], 'tendència a l\'alça');
+eq([trends.length, trends[0].status], [1, 'progression'], 'tendència a l\'alça');
 ok(records(reads, ex).length > 0 && records(reads, ex).every((p) => p.date > sessions[0].workout_date), 'rècords amb referència prèvia');
 const tips = recommendations({ muscles: m, trends, sessions, today });
-ok(tips.some((t) => t.title.includes('Has millorat a Press')), 'consell de millora');
+ok(tips.some((t) => t.title.includes('Progressió a Press')), 'consell de millora');
 ok(tips.every((t) => t.why && ['observed', 'estimate'].includes(t.kind)), 'cada consell justificat');
 const empty = recommendations({ muscles: analyzeMuscles([], today), trends: [], sessions: [], today });
 eq([empty.length, empty[0].title], [1, 'No hi ha sessions en els últims 28 dies'], 'sense dades no es conclou res');

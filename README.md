@@ -427,3 +427,7 @@ It is not intended to become a complete fitness platform, but rather a personal 
 ## Intel·ligència
 
 Recuperació estimada, distribució muscular, progressió i consells calculats localment. Vegeu [docs/INTELLIGENCE.md](docs/INTELLIGENCE.md).
+
+## Renovació desembre 2026
+Inici nou, generador de rutines, biblioteca d'exercicis animada i catàleg ampliat: `docs/RENOVACIO_2026-12.md`.
+Proves: `tools/run_tests.sh`.

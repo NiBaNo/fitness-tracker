@@ -110,8 +110,9 @@ const t = tr;
 const locale = () => currentLang === "ca" ? "ca-ES" : "es-ES";
 // Les claus més llargues primer: si no, "Guardar" es canvia dins de "Guardar cambios" i queda "Desar cambios".
 const _keyCache=new WeakMap();
-function sortedKeys(dict){
-  if(!_keyCache.has(dict)) _keyCache.set(dict,Object.keys(dict).sort((a,b)=>b.length-a.length));
+function phraseKeys(dict){
+  if(!_keyCache.has(dict)) _keyCache.set(dict,Object.keys(dict).filter(k=>dict[k]!==k).sort((a,b)=>b.length-a.length)
+    .map(k=>[k,new RegExp("(?<![\\p{L}·])"+k.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"(?![\\p{L}·])","gu")]));
   return _keyCache.get(dict);
 }
 function translateTree(root=document){
@@ -120,12 +121,13 @@ function translateTree(root=document){
   const nodes=[];
   while(walker.nextNode()) nodes.push(walker.currentNode);
   nodes.forEach(node=>{
-    if(!node.nodeValue.trim()) return;
-    let text=node.nodeValue;
-    sortedKeys(dict).forEach(k=>{
-      if(text.includes(k)) text=text.split(k).join(dict[k]);
-    });
-    node.nodeValue=text;
+    const raw=node.nodeValue, trimmed=raw.trim();
+    if(!trimmed) return;
+    // Text sencer d'un node: traducció directa. Dins d'una frase només se substitueixen paraules completes,
+    // per no deformar paraules catalanes ("PROGRESSIÓ" no conté la clau "PROGRESS").
+    let text=Object.prototype.hasOwnProperty.call(dict,trimmed) ? raw.replace(trimmed,()=>dict[trimmed]) : raw;
+    if(text===raw) phraseKeys(dict).forEach(([k,re])=>{ if(text.includes(k)) text=text.replace(re,()=>dict[k]); });
+    if(text!==raw) node.nodeValue=text;
   });
   root.querySelectorAll?.("input[placeholder]").forEach(el=>{
     const translated=tr(el.placeholder);

@@ -1,76 +1,139 @@
-// Panell 2.0: avui (diverses sessions), ratxa, volum només en pes extern, músculs, rècords i alertes prudents.
+// Inici: en pocs segons, on ets i què toca. Les gràfiques completes viuen a Progrés i Intel·ligència.
 import { schemaIsReady, checkSchema } from './schema.js';
-import { entriesForDate, sessionsForDate, streak, addDays, isoDate } from './lib/calendar.js';
-import { buildReads, exerciseReport, weightAverages, PR_LABELS } from './lib/history.js';
-import { muscleDistribution } from './lib/stats.js';
-import { isUsable, volumeKg, MUSCLE_GROUPS } from './lib/tracking.js';
-import { esc2, nf, fmtDay, fmtDuration, sessionName, lineChart, barRows, colChart } from './ui.js';
+import { entriesForDate, sessionsForDate, streak, addDays } from './lib/calendar.js';
+import { weightAverages } from './lib/history.js';
+import { draftKey, normalizeDraft } from './lib/workout.js';
+import { MUSCLE_GROUPS, isUsable } from './lib/tracking.js';
+import { exerciseTrends, recommendations, suggestRoutine } from './lib/intel/insights.js';
+import { staticFigure } from './anatomy/figure.js';
+import { analyse, loadRoutineItems } from './shared-data.js';
+import { openGenerator } from './generator-ui.js';
+import { esc2, nf, fmtDay, fmtDuration, sessionName } from './ui.js';
 
 const legacy = window.renderDashboard;
+const RECOVERY = { high: '#ff6b5e', mid: '#ffb84c', near: '#e6e36a', clear: '#5fd39a' };
+const WDN = ['Dl', 'Dt', 'Dc', 'Dj', 'Dv', 'Ds', 'Dg'];
+const routineOf = (id) => state.routines.find((r) => r.id === id);
+const longDay = (d) => fmtDay(d, { weekday: 'long', day: 'numeric', month: 'long' });
+
+function activeDraft() {
+  try {
+    const d = normalizeDraft(JSON.parse(localStorage.getItem(draftKey(state.user.id)) || 'null'));
+    return d && routineOf(d.routineId) ? d : null;
+  } catch (e) { return null; }
+}
+
+function nextScheduled(today) {
+  for (let i = 1; i <= 14; i++) {
+    const date = addDays(today, i), e = entriesForDate(date, state.scheduled, state.recurrences)[0];
+    if (e) return { date, entry: e };
+  }
+  return null;
+}
+
+/** La targeta principal: una sola cosa a fer ara. */
+function hero(today, suggestion) {
+  const draft = activeDraft();
+  const todays = entriesForDate(today, state.scheduled, state.recurrences), done = sessionsForDate(today, state.sessions);
+  const pending = todays.filter((e) => !done.some((s) => s.routine_id === e.routine_id));
+  const next = nextScheduled(today);
+  const card = (eyebrow, title, text, actions) => `<article class="hero-card dash-hero"><p class="eyebrow">${eyebrow}</p><h3>${title}</h3><p>${text}</p><div class="hero-actions">${actions}</div></article>`;
+  const free = '<button class="ghost-btn" data-go="free">Entrenament lliure</button>';
+  if (draft) return card('SESSIÓ EN CURS', esc2(draft.routineName), 'Tens un entrenament sense acabar.', '<button class="primary-btn" data-go="resume">Reprendre →</button>');
+  if (pending.length) return card('AVUI TOCA', esc2(routineOf(pending[0].routine_id)?.name || 'Entrenament'),
+    pending.length > 1 ? `I ${pending.length - 1} més programat avui.` : 'Programat per a avui.',
+    pending.map((e, i) => `<button class="${i ? 'secondary-btn' : 'primary-btn'}" data-start="${esc2(e.key)}">${i ? esc2(routineOf(e.routine_id)?.name || 'Començar') : 'Començar'} →</button>`).join('') + free);
+  const upcoming = next ? `Pròxim programat: <b>${esc2(routineOf(next.entry.routine_id)?.name || 'Entrenament')}</b>, ${longDay(next.date)}.` : 'No tens res programat els pròxims 14 dies.';
+  if (done.length) return card('AVUI', 'Entrenament fet ✓', upcoming, '<button class="secondary-btn" data-go="progress">Veure progrés</button>' + free);
+  if (suggestion) return card('AVUI · SUGGERIMENT', esc2(suggestion.routine.name), `${upcoming} Aquesta encaixa ara: ${esc2(suggestion.why)}.`,
+    `<button class="primary-btn" data-train="${suggestion.routine.id}">Començar →</button>` + free);
+  return card('AVUI', 'Comencem?', upcoming, '<button class="primary-btn" data-go="generate">✦ Generar rutina</button>' + free);
+}
+
+function bodyCard(d) {
+  const has = state.workoutSets.length > 0;
+  const fill = (g) => RECOVERY[d.muscles[g].recovery.status] ?? null;
+  const list = (status) => Object.values(d.muscles).filter((m) => status.includes(m.recovery.status)).map((m) => MUSCLE_GROUPS[m.group]);
+  const loaded = list(['high', 'mid']), ready = list(['clear']);
+  return `<button type="button" class="card dash-body" data-go="intelligence"><span class="dash-figs">${['front', 'back'].map((v) => staticFigure(v, fill, { cls: 'dash-fig', skin: '#232833', base: '#3a3d46', edge: '#171b22' })).join('')}</span>
+    <span class="dash-body-text"><span class="eyebrow">ESTAT MUSCULAR · ESTIMAT</span>
+      ${has ? `<span><i style="background:#ff6b5e"></i>${loaded.length ? loaded.join(', ') : 'Cap grup amb càrrega alta'}</span><span><i style="background:#5fd39a"></i>${ready.length ? ready.join(', ') : 'Cap grup lliure del tot'}</span>` : '<span>Encara no hi ha sèries registrades.</span>'}
+      <em>Obrir Intel·ligència ›</em></span></button>`;
+}
+
+function lastWorkout(d, today) {
+  const s = [...state.sessions].filter((x) => x.workout_date <= today).sort((a, b) => b.workout_date.localeCompare(a.workout_date) || String(b.completed_at ?? '').localeCompare(String(a.completed_at ?? '')))[0];
+  if (!s) return '<div class="card"><div class="empty">Encara no hi ha entrenaments.</div></div>';
+  const reads = d.reads.filter((r) => r.session_id === s.id && r.set_kind !== 'warmup' && isUsable(r.read));
+  const byEx = new Map(); for (const r of reads) byEx.set(r.exercise_id, (byEx.get(r.exercise_id) ?? 0) + 1);
+  return `<div class="card dash-last"><div class="dash-line"><strong>${esc2(sessionName(s, state.routines))}</strong><span>${fmtDay(s.workout_date, { weekday: 'short', day: 'numeric', month: 'short' })}</span></div>
+    <p>${reads.length} sèries · ${byEx.size} exercicis${s.duration_seconds ? ` · ${fmtDuration(s.duration_seconds)}` : ''}</p>
+    ${[...byEx].slice(0, 4).map(([id, n]) => `<div class="measure-row"><span>${esc2(d.exById[id]?.name)}</span><strong>${n} sèr.</strong></div>`).join('')}
+    ${byEx.size > 4 ? `<p class="mp-note">+ ${byEx.size - 4} exercicis més</p>` : ''}</div>`;
+}
+
+function weekCard(today) {
+  const start = startOfWeekISO();
+  const days = WDN.map((n, i) => { const d = addDays(start, i); return { n, d, done: state.sessions.some((x) => x.workout_date === d), planned: entriesForDate(d, state.scheduled, state.recurrences).length > 0 }; });
+  const week = state.sessions.filter((s) => s.workout_date >= start && s.workout_date <= today).length;
+  const month = state.sessions.filter((s) => s.workout_date >= addDays(today, -27) && s.workout_date <= today).length;
+  const st = streak(today, state.scheduled, state.recurrences, state.sessions);
+  return `<button type="button" class="card dash-week" data-go="calendar"><span class="week-strip">${days.map((x) => `<span class="wk ${x.done ? 'done' : x.planned ? 'plan' : ''} ${x.d === today ? 'today' : ''}"><span>${x.n}</span><b>${Number(x.d.slice(8))}</b><i></i></span>`).join('')}</span>
+    <span class="dash-nums"><span><b>${week}</b>aquesta setmana</span><span><b>${month}</b>en 28 dies</span><span><b>${st || '—'}</b>ratxa planificada</span></span></button>`;
+}
+
+function weightCard(today) {
+  const w = state.measurements.filter((m) => m.weight_kg != null);
+  if (!w.length) return '<div class="card dash-weight"><p>Encara no has registrat cap pes.</p><button class="secondary-btn" data-go="weight">+ Registrar pes</button></div>';
+  const last = w.at(-1), since = w.filter((m) => m.measurement_date >= addDays(today, -30));
+  const change = since.length > 1 ? Number(last.weight_kg) - Number(since[0].weight_kg) : null;
+  const avg = weightAverages(state.measurements, today).last7;
+  const vals = w.slice(-12).map((m) => Number(m.weight_kg)), min = Math.min(...vals), range = Math.max(...vals) - min || 1;
+  const pts = vals.map((v, i) => `${(i / Math.max(1, vals.length - 1)) * 100},${28 - ((v - min) / range) * 24}`).join(' ');
+  return `<div class="card dash-weight"><div><strong>${nf(last.weight_kg)} kg</strong><small>${fmtDay(last.measurement_date)}${change != null ? ` · ${change > 0 ? '+' : ''}${nf(change)} kg en 30 d` : ''}${avg ? ` · mitjana 7 d ${nf(avg)}` : ''}</small></div>
+    ${vals.length > 1 ? `<svg class="dash-spark" viewBox="-2 0 104 32" preserveAspectRatio="none" aria-label="Evolució del pes"><polyline points="${pts}"/></svg>` : '<span></span>'}
+    <button class="secondary-btn" data-go="weight" aria-label="Registrar pes">+ Pes</button></div>`;
+}
 
 function render2() {
-  const today = todayISO(), weekStart = startOfWeekISO(), monthStart = startOfMonthISO(), from30 = addDays(today, -30);
-  const reads = buildReads(state.workoutSets, state.sessions, state.exercises, state.measurements);
-  const exById = Object.fromEntries(state.exercises.map((e) => [e.id, e]));
-  const routineOf = (id) => state.routines.find((r) => r.id === id);
-  const todays = entriesForDate(today, state.scheduled, state.recurrences), doneToday = sessionsForDate(today, state.sessions);
-  const week = state.sessions.filter((s) => s.workout_date >= weekStart && s.workout_date <= today);
-  const month = state.sessions.filter((s) => s.workout_date >= monthStart && s.workout_date <= today);
-  const weekReads = reads.filter((r) => r.date >= weekStart && isUsable(r.read) && r.set_kind !== 'warmup');
-  const weekVolume = weekReads.reduce((a, r) => a + volumeKg(r.read), 0);
-  const st = streak(today, state.scheduled, state.recurrences, state.sessions);
-  const name = (state.profile?.name || 'Nil').split(' ')[0];
+  const root = $('#view-dashboard');
+  if (!root || !state.user) return;
+  const d = analyse(), today = d.today;
+  const items = state.routineExercisesCache ?? [];
+  const suggestion = items.length ? suggestRoutine({ routines: state.routines, routineItems: items, muscles: d.muscles, sessions: state.sessions, exercisesById: d.exById, today }) : null;
+  const tips = state.sessions.length ? recommendations({ muscles: d.muscles, trends: exerciseTrends(d.reads, d.exById, today), sessions: state.sessions, today }) : [];
+  // Dues observacions de temes diferents, sense repetir el que ja mostra la figura.
+  const shown = tips.filter((t) => t.kind === 'observed').slice(0, 2);
+  const todays = entriesForDate(today, state.scheduled, state.recurrences);
+  const suggestExtra = suggestion && (todays.length || activeDraft() || sessionsForDate(today, state.sessions).length);
 
-  // Activitat setmanal (dl–dg) i volum de les últimes 8 setmanes: només es representen dades ja existents
-  const WDN = ['Dl', 'Dt', 'Dc', 'Dj', 'Dv', 'Ds', 'Dg'];
-  const weekDays = WDN.map((n, i) => { const d = addDays(weekStart, i); return { n, d, num: Number(d.slice(8)), done: state.sessions.some((x) => x.workout_date === d), planned: entriesForDate(d, state.scheduled, state.recurrences).length > 0, today: d === today }; });
-  const volWeeks = Array.from({ length: 8 }, (_, k) => { const a = addDays(weekStart, -7 * (7 - k)), b = addDays(a, 6);
-    const v = reads.filter((r) => r.date >= a && r.date <= b && isUsable(r.read) && r.set_kind !== 'warmup').reduce((acc, r) => acc + volumeKg(r.read), 0);
-    return { label: fmtDay(a, { day: 'numeric', month: 'short' }), value: v, hot: k === 7 }; });
+  root.innerHTML = `<div class="dash">
+    ${hero(today, suggestion)}
+    <div class="dash-quick"><button type="button" class="secondary-btn" data-go="calendar">Calendari</button><button type="button" class="secondary-btn" data-go="routines">Rutines</button><button type="button" class="secondary-btn" data-go="generate">✦ Generar</button></div>
+    ${weekCard(today)}
+    ${bodyCard(d)}
+    ${shown.length ? `<section><div class="section-head"><h3>Observacions</h3><button type="button" class="ghost-btn" data-go="intelligence">Totes</button></div><div class="dash-tips">${shown.map((t) => `<article class="tip tip-${t.tone}"><h4>${esc2(t.title)}</h4><p>${esc2(t.why)}</p></article>`).join('')}</div>
+      ${suggestExtra ? `<p class="dash-next">Pròxima rutina recomanada: <b>${esc2(suggestion.routine.name)}</b> — ${esc2(suggestion.why)}.</p>` : ''}</section>` : ''}
+    <div class="dash-cols"><section><div class="section-head"><h3>Últim entrenament</h3></div>${lastWorkout(d, today)}</section>
+      <section><div class="section-head"><h3>Pes corporal</h3></div>${weightCard(today)}</section></div></div>`;
 
-  // Músculs (30 dies)
-  const dist = muscleDistribution(reads.filter((r) => r.date >= from30), exById);
-  const muscleRows = Object.entries(dist).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => ({ label: MUSCLE_GROUPS[k] ?? k, value: v }));
+  const actions = {
+    free: () => openQuickWorkout(), resume: () => resumeActiveWorkout(), generate: () => openGenerator(), weight: () => openMeasurementModal(),
+    calendar: () => switchView('calendar'), routines: () => switchView('routines'), intelligence: () => switchView('intelligence'), progress: () => switchView('progress'),
+  };
+  $$('[data-go]', root).forEach((b) => b.onclick = () => actions[b.dataset.go]());
+  $$('[data-start]', root).forEach((b) => b.onclick = () => ft2StartEntry(todays.find((e) => e.key === b.dataset.start), today));
+  $$('[data-train]', root).forEach((b) => b.onclick = () => openTraining(b.dataset.train));
+  refreshItems();
+}
 
-  // Rècords i estancament (només exercicis treballats en els últims 30 dies)
-  const recentEx = [...new Set(reads.filter((r) => r.date >= from30).map((r) => r.exercise_id))];
-  const prs = [], stable = [];
-  for (const id of recentEx) {
-    const rep = exerciseReport(reads, id, from30), nm = exById[id]?.name;
-    rep.prs.forEach((p) => prs.push({ ...p, name: nm }));
-    if (rep.stagnation.status === 'stable') stable.push(nm);
-  }
-  prs.sort((a, b) => b.date.localeCompare(a.date));
-
-  const wa = weightAverages(state.measurements, today), latest = state.measurements.at(-1), prev = state.measurements.at(-2);
-  const wChange = latest && prev ? Number(latest.weight_kg) - Number(prev.weight_kg) : null;
-  const recent = [...state.sessions].sort((a, b) => b.workout_date.localeCompare(a.workout_date)).slice(0, 5);
-
-  $('#view-dashboard').innerHTML = `
-    <div class="hero-grid"><article class="hero-card"><p class="eyebrow">AVUI · ${new Date().toLocaleDateString('ca-ES', { weekday: 'long' }).toUpperCase()}</p>
-      <h3>${todays.length ? (todays.length > 1 ? `${todays.length} entrenaments` : esc2(routineOf(todays[0].routine_id)?.name || 'Entrenament')) : doneToday.length ? 'Entrenament fet ✓' : `Bon dia, ${esc2(name)}`}</h3>
-      <p>${todays.length ? 'Tria per on començar.' : doneToday.length ? 'Bona feina. Descansa i recupera.' : 'No tens res programat. Pots fer un entrenament lliure.'}</p>
-      <div class="hero-actions">${todays.map((e) => `<button class="primary-btn" data-start="${esc2(e.key)}">${esc2(routineOf(e.routine_id)?.name || 'Començar')} →</button>`).join('')}
-        ${todays.length ? '' : '<button class="secondary-btn" id="d-free">Entrenament lliure</button>'}<button class="ghost-btn" id="d-cal">Calendari</button></div></article>
-      <article class="card stat-card"><span class="label">PES ACTUAL</span><div class="stat-value">${latest?.weight_kg != null ? nf(latest.weight_kg) + ' kg' : '—'}</div>
-        <div class="stat-sub">${wChange !== null ? `${wChange > 0 ? '+' : ''}${nf(wChange)} kg des de l'anterior` : 'Registra el teu pes'}${wa.last7 ? ` · mitjana 7 d: ${nf(wa.last7)} kg` : ''}</div>
-        <div style="margin-top:18px"><button class="secondary-btn" id="d-weight">+ Registrar pes</button></div></article></div>
-    <div class="stats-grid"><article class="card dashboard-stat"><span>AQUESTA SETMANA</span><strong>${week.length}</strong><small>sessions</small></article>
-      <article class="card dashboard-stat"><span>AQUEST MES</span><strong>${month.length}</strong><small>sessions</small></article>
-      <article class="card dashboard-stat"><span>RATXA</span><strong>${st || '—'}</strong><small>sessions planificades seguides</small></article>
-      <article class="card dashboard-stat"><span>VOLUM SETMANA</span><strong>${nf(weekVolume, 0)} kg</strong><small>${weekReads.length} sèries · només pes extern</small></article></div>
-    <div class="two-col"><div><div class="section-head"><h3>Activitat setmanal</h3><span>${week.length} / ${weekDays.filter((x) => x.planned || x.done).length || '—'}</span></div>
-        <div class="card week-strip">${weekDays.map((x) => `<div class="wk ${x.done ? 'done' : x.planned ? 'plan' : ''} ${x.today ? 'today' : ''}"><span>${x.n}</span><b>${x.num}</b><i></i></div>`).join('')}</div></div>
-      <div><div class="section-head"><h3>Volum setmanal</h3><span>kg · 8 setmanes</span></div><div class="card">${colChart(volWeeks, { unit: 'kg', height: 104 })}</div></div></div>
-    <div class="two-col"><div><div class="section-head"><h3>Músculs · 30 dies</h3><span>sèries ponderades</span></div><div class="card">${muscleRows.length ? barRows(muscleRows) : '<div class="empty">Encara no hi ha dades.</div>'}</div></div>
-      <div><div class="section-head"><h3>Rècords recents</h3><span>30 dies</span></div><div class="card">${prs.slice(0, 6).map((p) => `<div class="measure-row"><span>${esc2(p.name)}<span class="pr-badge">${PR_LABELS[p.kind] ?? p.kind}</span></span><strong>${fmtDay(p.date)}</strong></div>`).join('') || '<div class="empty">Cap rècord en els últims 30 dies.</div>'}
-        ${stable.length ? `<div class="hint">Sense millora recent a: ${stable.slice(0, 3).map(esc2).join(', ')}. Pot ser estabilitat; prova variar càrrega o repeticions.</div>` : ''}</div></div></div>
-    <div class="two-col"><div><div class="section-head"><h3>Activitat recent</h3><span>${state.sessions.length} sessions</span></div><div class="card">${recent.map((s) => `<div class="measure-row"><span>${fmtDay(s.workout_date, { weekday: 'short', day: 'numeric', month: 'short' })}</span><strong>${esc2(sessionName(s, state.routines))}${s.duration_seconds ? ` · ${fmtDuration(s.duration_seconds)}` : ''}</strong></div>`).join('') || '<div class="empty">Encara no hi ha entrenaments.</div>'}</div></div>
-      <div><div class="section-head"><h3>Evolució del pes</h3><span>${wa.n} mesures</span></div><div class="card">${lineChart(state.measurements.filter((m) => m.weight_kg != null).slice(-20).map((m) => ({ label: fmtDay(m.measurement_date), value: Number(m.weight_kg) })), { unit: 'kg', height: 110 })}</div></div></div>`;
-  $$('[data-start]').forEach((b) => b.onclick = () => ft2StartEntry(todays.find((e) => e.key === b.dataset.start), today));
-  $('#d-free')?.addEventListener('click', () => openQuickWorkout());
-  $('#d-cal')?.addEventListener('click', () => switchView('calendar'));
-  $('#d-weight')?.addEventListener('click', () => openMeasurementModal());
+// La recomanació de rutina necessita els exercicis de cada rutina: es carreguen i es repinta una vegada.
+let itemsFor = null;
+async function refreshItems() {
+  if (itemsFor === state.routines) return;
+  itemsFor = state.routines;
+  await loadRoutineItems();
+  render2();
 }
 
 window.renderDashboard = () => (schemaIsReady ? render2() : legacy());
